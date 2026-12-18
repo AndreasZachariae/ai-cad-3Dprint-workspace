@@ -18,3 +18,7 @@ Inputs:
   rounded lip at the tip. The bag hangs by its strap on the arm. Notes on the sketch:
   "strap ~ 40 mm wide, sits about 80 mm from the wall", "bag, about 2 kg". No scale
   reference. (Synthetic sketch made for the M4 dry run, standing in for an owner photo.)
+
+## 2026-12-18 — web UI
+
+R1 changed: "The bag can be up to 3 kg, not 2 kg."

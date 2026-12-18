@@ -5,7 +5,8 @@ name: "Wall hook"
 slug: wall-hook
 created: 2026-12-18
 status: in-progress      # draft | in-progress | done | archived
-purpose: "Hook screwed to a wall with two screws. A bag of about 2 kg hangs by its 40 mm strap on the arm, about 80 mm from the wall; a lip at the tip keeps the strap on."
+purpose: "Hook screwed to a wall with two screws. A bag of up to 3 kg hangs by its 40 mm strap on the
+  arm, about 80 mm from the wall; a lip at the tip keeps the strap on."
 print:
   printer: auto          # auto | a1-mini | x1c | h2s   (config/printers.yaml)
   material: PLA        # PLA | PETG | ASA/ABS        (config/materials.yaml)
@@ -23,11 +24,11 @@ print:
 #     evidence: ""
 requirements:
   - id: R1
-    text: Holds a bag of about 2 kg (19.6 N) hanging on the arm, with a safety factor of 2
+    text: Holds a bag of about 3 kg (29.4 N) hanging on the arm, with a safety factor of 2
     kind: load
     added: 2026-12-18
     source: user
-    check: {type: load, force_N: 19.6, safety_factor: 2.0}
+    check: {type: load, force_N: 29.4, safety_factor: 2.0}
     status: open
     evidence: ""
   - id: R2
@@ -47,8 +48,8 @@ requirements:
     status: open
     evidence: ""
   - id: R4
-    text: An up-turned lip at the tip keeps the strap from sliding off (at least 12 mm above
-      the seat)
+    text: An up-turned lip at the tip keeps the strap from sliding off (at least 12 mm above the 
+      seat)
     kind: feature
     added: 2026-12-18
     source: user
@@ -64,16 +65,16 @@ requirements:
     status: open
     evidence: ""
   - id: R6
-    text: For 4 mm wall-plug screws (or M4) with pan heads; plugs suited to the wall are the
-      owner's choice
+    text: For 4 mm wall-plug screws (or M4) with pan heads; plugs suited to the wall are the owner's
+      choice
     kind: constraint
     added: 2026-12-18
     source: claude
     status: met
-    evidence: "R2 holes Ø4.65 (M4 normal fit + 0.15 mm compensation); head pull-through is
-      load case screw_pull_through; the plug's pull-out rating is outside the model"
+    evidence: "R2 holes Ø4.65 (M4 normal fit + 0.15 mm compensation); head pull-through is load case screw_pull_through;
+      the plug's pull-out rating is outside the model"
   - id: R7
-    text: PLA, indoor use (PLA creeps under constant load above about 40 °C; use PETG for warm
+    text: PLA, indoor use (PLA creeps under constant load above about 40 °C; use PETG for warm 
       places)
     kind: note
     added: 2026-12-18

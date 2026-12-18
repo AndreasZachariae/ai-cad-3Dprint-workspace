@@ -2,6 +2,14 @@
 
 One entry per iteration (newest first).
 
+## iter 2 — 2026-12-18 — Up to 3 kg: thicker arm and plate
+
+1 round · checks 9 ✔ 1 ⚠ 0 ✖ · requirements 7 met, 0 violated, 0 unverifiable, 3 proposed.
+Requests: `requests/2026-12-18T1947-r1-changed-bag-up-to-3-kg-29-4-n.md` (done)
+
+- Web request: R1 19.6 → 29.4 N (the web UI had already changed project.yaml and requirements.md)
+- arm_thickness 6 → 7, plate_thickness 7 → 8: worst utilization 0.36 (limit 0.50); as modelled it would be 0.72 across the layers
+
 ## iter 1 — 2026-12-18 — Wall hook for a 2 kg bag, two M4 screws
 
 2 rounds · checks 9 ✔ 1 ⚠ 0 ✖ · requirements 7 met, 0 violated, 0 unverifiable, 3 proposed.

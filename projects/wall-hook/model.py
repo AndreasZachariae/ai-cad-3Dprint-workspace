@@ -1,4 +1,4 @@
-"""Wall hook — hook for a bag of about 2 kg, two screws into the wall. Units: mm.
+"""Wall hook — hook for a bag of up to 3 kg, two screws into the wall. Units: mm.
 
 Design coordinates: the wall is the plane x = 0, the arm points along +X from the bottom of
 the back plate, Z is up, the hook is centred on y = 0. The strap rests on the arm's top face
@@ -21,8 +21,8 @@ class Params:
         92.0, min=60.0, max=150.0, step=1.0, unit="mm", doc="Wall to the lip's inner face (X)"
     )
     width: float = Param(40.0, min=20.0, max=60.0, step=1.0, unit="mm", doc="Hook width (Y)")
-    arm_thickness: float = Param(6.0, min=4.0, max=16.0, step=0.5, unit="mm", doc="Arm (Z)")
-    plate_thickness: float = Param(7.0, min=3.0, max=12.0, step=0.5, unit="mm", doc="Plate (X)")
+    arm_thickness: float = Param(7.0, min=4.0, max=16.0, step=0.5, unit="mm", doc="Arm (Z)")
+    plate_thickness: float = Param(8.0, min=3.0, max=12.0, step=0.5, unit="mm", doc="Plate (X)")
     plate_height: float = Param(
         70.0, min=40.0, max=120.0, step=1.0, unit="mm", doc="Back plate height from the bottom"
     )
