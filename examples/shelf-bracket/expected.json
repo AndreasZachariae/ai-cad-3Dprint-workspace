@@ -1,0 +1,37 @@
+{
+  "_comment": "Expected results of `cad build` (spec §15). Regenerate only after checking the change by hand.",
+  "hand_check": "Volume: plate 6*36*68 = 14688 + arm 114*36*6 = 24624 + gusset 40*40/2*36 = 28800 - 2 holes pi*2.325²*6 = 204 - 1 hole pi*1.775²*6 = 59 → 67849 mm³. Strength (PETG, allowable 51*0.5 = 25.5 MPa in plane, 12.75 MPa across layers): plate σ = 6*20*120/(36*6²) = 11.11 MPa → 0.436 in plane, 0.871 across; arm σ = 6*20*74/(36*6²) = 6.85 MPa → 0.269. Standing (face:-Z) puts the plate stress across the layers and fails R2 (limit 0.5); lying on its side (face:±Y) passes.",
+  "tolerance": {
+    "volume_rel": 0.001,
+    "bbox_mm": 0.01
+  },
+  "parts": {
+    "bracket": {
+      "bbox_size": [120.0, 36.0, 68.0],
+      "volume_mm3": 67849.0,
+      "print_size_mm": [120.0, 68.0, 36.0],
+      "orientation": "face:+Y",
+      "printer": "a1-mini"
+    }
+  },
+  "assembly_bbox_size": [120.0, 36.0, 68.0],
+  "measures": {
+    "arm_length": 120.0,
+    "height": 68.0
+  },
+  "strength": {
+    "arm_bending": 0.2687,
+    "plate_bending": 0.4357
+  },
+  "requirements": {
+    "R1": "met",
+    "R2": "met",
+    "R3": "met",
+    "R4": "met",
+    "R5": "met"
+  },
+  "checks": {
+    "errors": 0,
+    "warnings": 1
+  }
+}

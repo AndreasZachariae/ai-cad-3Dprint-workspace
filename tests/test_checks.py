@@ -164,7 +164,7 @@ def test_clearance_check_both_forms():
         ),
         ({"type": "hole", "part": "nope", "diameter_mm": 3}, {}, None, "unknown part"),
         ({"type": "clearance", "clearance_mm": 0.2}, {}, None, "needs value + target_mm"),
-        ({"type": "load", "force_N": 20}, {}, None, "no analysis() result"),
+        ({"type": "load", "force_N": 20}, {}, None, "no strength calculation"),
     ],
 )
 def test_unverifiable(check, measures, measures_error, fragment):

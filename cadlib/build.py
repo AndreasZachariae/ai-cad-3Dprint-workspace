@@ -73,6 +73,7 @@ def run_worker(
     views: list[str] | None = None,
     render: bool = True,
     timeout: float = DEFAULT_TIMEOUT_S,
+    drawings: bool = True,
 ) -> dict[str, Any]:
     if mode == "build":
         clean_output(project)
@@ -89,6 +90,8 @@ def run_worker(
     ]
     if not render:
         cmd.append("--no-render")
+    if not drawings:
+        cmd.append("--no-drawing")
     started = time.perf_counter()
     proc = subprocess.Popen(
         cmd,

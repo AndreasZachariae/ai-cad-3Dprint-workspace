@@ -1,0 +1,33 @@
+{
+  "_comment": "Expected results of `cad build` (spec §15). Regenerate only after checking the change by hand.",
+  "hand_check": "Flange pi*30²*5 = 14137 - bore pi*11²*5 = 1901 - 4 holes 4*pi*2.25²*5 = 318 → 11918; + bore filled and Ø12 seat pi*(11²-6²)*5 = 1335; + sleeve pi*(13.2²-8.2²)*25 = 8404; - set screw hole ≈ 50 → ≈ 21607 mm³. Bore 16 + 2*0.2 = 16.4.",
+  "tolerance": {
+    "volume_rel": 0.001,
+    "bbox_mm": 0.01
+  },
+  "parts": {
+    "adapter": {
+      "bbox_size": [60.0, 60.0, 30.0],
+      "volume_mm3": 21607.7,
+      "print_size_mm": [60.0, 60.0, 30.0],
+      "orientation": "face:-Z",
+      "printer": "a1-mini"
+    }
+  },
+  "assembly_bbox_size": [60.0, 60.0, 30.0],
+  "measures": {
+    "bore_d": 16.4,
+    "tube_d": 16.0,
+    "engagement": 25.0
+  },
+  "requirements": {
+    "R1": "met",
+    "R2": "met",
+    "R3": "met",
+    "R4": "met"
+  },
+  "checks": {
+    "errors": 0,
+    "warnings": 1
+  }
+}

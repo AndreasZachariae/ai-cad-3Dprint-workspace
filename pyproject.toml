@@ -21,6 +21,10 @@ dependencies = [
     # ruamel.yaml round-trips project.yaml and keeps the owner's comments (decisions D-020).
     "pydantic>=2.11,<3",
     "ruamel-yaml>=0.18,<0.20",
+    # Drawings (decisions D-027): dimension/title-block helpers (Apache-2.0) and SVG -> PNG.
+    # Both already came in through build123d-mcp; cadlib imports them directly.
+    "build123d-drafting-helpers>=0.15.5,<0.16",
+    "resvg-py>=0.5,<0.6",
 ]
 
 [project.scripts]

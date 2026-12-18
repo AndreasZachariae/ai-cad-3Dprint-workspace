@@ -1,0 +1,57 @@
+# Golden example (spec §15): expected results in expected.json, checked by tests.
+schema_version: 1
+name: Shelf bracket
+slug: shelf-bracket
+created: 2026-12-18
+status: done
+purpose: >-
+  Bracket that holds a shelf board on a wall with two screws. The board rests on the
+  arm and is fixed with one screw from below.
+print:
+  printer: auto
+  material: PETG
+  nozzle_mm: 0.4
+  orientation:
+    bracket: auto
+requirements:
+  - id: R1
+    text: The arm carries a board at least 120 mm deep
+    kind: dimension
+    added: 2026-12-18
+    source: user
+    check: {type: dimension, value: "measure:arm_length", min_mm: 120.0}
+    status: open
+    evidence: ""
+  - id: R2
+    text: Must hold at least 20 N at the arm tip
+    kind: load
+    added: 2026-12-18
+    source: user
+    check: {type: load, force_N: 20, safety_factor: 2.0}
+    status: open
+    evidence: ""
+  - id: R3
+    text: Two holes for M4 wall screws
+    kind: feature
+    added: 2026-12-18
+    source: user
+    check: {type: hole, part: bracket, diameter_mm: 4.65, count: 2, tol_mm: 0.01}
+    status: open
+    evidence: ""
+  - id: R4
+    text: Not taller than 80 mm on the wall
+    kind: constraint
+    added: 2026-12-18
+    source: user
+    check: {type: bbox, part: bracket, max_mm: [null, null, 80]}
+    status: open
+    evidence: ""
+  - id: R5
+    text: One M3 hole through the arm to screw the board on from below
+    kind: feature
+    added: 2026-12-18
+    source: claude
+    check: {type: hole, part: bracket, diameter_mm: 3.55, count: 1, tol_mm: 0.01}
+    status: open
+    evidence: ""
+params: {}

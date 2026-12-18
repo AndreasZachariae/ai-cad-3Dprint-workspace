@@ -437,3 +437,101 @@ Decision:
   copies in a temp folder.
 Consequences: `cad build` takes about 3 s for the examples (1.5 s of it is importing build123d
 in the worker).
+
+## D-027 Drawings: build123d projection + drafting helpers (2026-12-18, deviation)
+Context: Spec §9.3, M3 task 1 ("use the build123d drafting API and the vendored drawing skill").
+The build123d-mcp `drawing` skill is deprecated upstream and was not installed (D-015); its
+successor draftwright (`make_drawing`) is AGPL-3.0-only, which this repo cannot take on.
+Decision:
+- **Deviation:** cadlib draws with build123d's own HLR projection
+  (`Shape.project_to_viewport`, visible + hidden lines) and the Apache-2.0 package
+  build123d-drafting-helpers 0.15.5 (`Dimension`, `Leader`, `CenterMark`, `TitleBlock`,
+  `ProjectionSymbol`), exported with `ExportSVG`. Both it and resvg-py 0.5.0 (SVG → PNG
+  preview) came in through build123d-mcp. Because cadlib imports them directly, they are now
+  declared in `pyproject.toml` (ranges `<0.16` / `<0.6`; `uv.lock` unchanged apart from the
+  metadata). They are not in `toolchain.lock.json`; the owner can add them to
+  `PY_TRANSITIVE` if drawings should be part of the locked unit.
+- One sheet per part: `output/drawing_<part>.svg`, plus `output/renders/drawing_<part>.png`
+  when renders are on. Front/top/right views plus an isometric view. **First-angle projection**
+  (ISO 128, European default) unless `print_rules.yaml` `drawing.projection: third-angle`.
+- Page and scale: the first of A4 5:1, 2:1, 1:1, A3 1:1, A4 1:2, ... (ISO 5455 scales) where
+  the three views, dimension space (7 mm to the first dimension line, 7 mm per further tier,
+  21 mm margin per view) and the title block fit. The isometric view goes in the free corner,
+  at a standard scale no smaller than 0.3 × the sheet scale.
+- Title block (3 rows): title, part, scale, material, printer; drawing number, date, revision
+  (git short hash, `+` when dirty), projection symbol; drawn by (`drawing.drawn_by`).
+- Dimensions: overall X/Y/Z, then `critical_dims(p, parts)` from model.py, a list of
+  `drawing.Linear(part, p1, p2, axis, view, label, name, requirement)` and
+  `drawing.Diameter(part, at, diameter, axis, centers, count, ...)`, in design coordinates.
+  Without `critical_dims()` cadlib calls out holes (`drawing.holes()`: inward cylinders of
+  ≥ 270°, so corner rounds are not holes). `view="auto"` prefers the view in which both points
+  are nearest the viewer (seen edges, not hidden lines).
+- Overlap: a dimension goes on the nearest side, tier 0 to 3; if every placement collides with
+  geometry, another dimension, a leader, the title block or the frame, it is **skipped and
+  logged** (report "Drawings" section, `report.json` `drawings[].dims`), never drawn on top.
+- Drawing errors do not fail the build: they become warnings. `cad build --no-drawing` skips
+  drawings; `cad check` keeps the previous build's drawing entries.
+Consequences: Drawings add about 1–1.5 s per part to `cad build`. They are readable
+reference drawings for checking a print, not ISO-complete production drawings (no
+tolerances, surface finish or section views).
+
+## D-028 Print orientation, M3 version (2026-12-18, extends D-025)
+Context: Spec §8.4, M3 task 2: support estimate and load direction vs. layers.
+Decision:
+- Candidates: the six face-down options plus each planar face that is not axis-aligned and has
+  ≥ 5 % of the surface (largest first, at most 6), laid down as `rot:[rx,ry,rz]`.
+- Support estimate: rays cast straight down from the overhanging triangles (area-weighted
+  sample of at most 512) to the part or the bed; volume = Σ area × drop height.
+- Ranking (lexicographic): fits a printer → fewest failing load cases → support volume in bands
+  of 1 % of the part volume → worst load utilization (rounded to 0.01) → smallest printer →
+  bed contact (within 10 % equal) → height → candidate order (as-modeled first). Load
+  feasibility comes before support: a part that breaks is worse than one that needs support.
+- The rationale names the winner, why it beats the next best distinct candidate, twins with
+  equal scores, and the as-modeled score; the report adds a candidate table. An explicit
+  `face:`/`rot:`/`as-modeled` in project.yaml is used as is, but the candidates are still
+  scored so the report says what `auto` would pick.
+Consequences: Overhang area is still reported and still drives the overhang check, but is no
+longer a ranking key of its own (support volume replaces it).
+
+## D-029 Strength hand calculations (2026-12-18)
+Context: Spec §9.4, §14.2, M3 task 3.
+Decision:
+- model.py may define `analysis(p, parts) -> list[LoadCase]` (`cadlib.strength`). Load cases
+  describe geometry only (lever, section, stress axis in design coordinates) and are resolved by
+  cadlib per candidate orientation, so the orientation choice can use them (no circularity).
+  The force comes from the linked `load` requirement (`requirement="R2"`) × `force_factor`
+  (e.g. a lever ratio for screw pull-out), or from `force_N` for a case without requirement.
+- Formulas: cantilever and simply supported beams (point or uniform load) with bending stress
+  and deflection; sections `Rect`, `Round`, `Tube`, `RectTube`; tension; bearing pressure;
+  pull-out of an insert or screw head as shear on a cylinder (π·d·l). Each record carries the
+  formula, inputs (with units), results, assumptions, allowable and utilization.
+- Allowable: σ_allow = σ_TDS,XY × derating × f_layers, with
+  f_layers = 1 − (1 − f_Z)·cos²θ, θ the angle between the stress axis and the print Z axis
+  and f_Z = min(`cross_layer_factor`, σ_TDS,Z / σ_TDS,XY when the TDS has a Z value). Shear
+  allowable = 0.5 × σ_allow (von Mises ≈ 0.577, rounded down for layer bonding). A case passes
+  when utilization ≤ 1 / safety factor (the requirement's `safety_factor`, default 2).
+- `load` requirement checks take the worst case linked to the requirement; no case → 
+  unverifiable with a hint to add one. Cases without requirement become warnings when they fail.
+Consequences: These are hand calculations with stated assumptions (linear-elastic, solid
+infill, no stress concentration), shown in the report; they rank designs and orientations and
+are not a substitute for a test print under load.
+
+## D-030 M3 golden examples (2026-12-18)
+Context: M3 task 5.
+Decision:
+- `examples/shelf-bracket`: wall plate + arm + 45° gusset, 20 N at the tip (R2, SF 2), PETG.
+  Three load cases: arm bending, plate bending at the arm root, screw pull-through. As modeled
+  (plate on the bed) the plate's bending stress runs across the layers: utilization 0.87 >
+  0.5, R2 fails. `auto` picks `face:+Y` (bracket on its side, both bending stresses in the
+  layer plane, worst utilization 0.44), and the report says why. A test keeps the failing
+  as-modeled case.
+- `examples/adapter-from-step`: imports `input/refs/flange.step`, fills its bore and adds a
+  sleeve with a bore for `tube.step` (0.2 mm per side) and a radial M3 set screw. Checks:
+  hole/shaft fit, clearance against the tube reference, 4 flange holes, engagement length.
+  The STEP fixtures are committed (only `projects/*/input/refs` is gitignored) and are
+  generated by `tests/fixtures/make_adapter_refs.py`; a test checks that they are reproducible.
+- `mounting-plate` and `box-with-lid` gained `critical_dims()`; all four `expected.json` files
+  record the strength utilizations, and the golden test requires drawings with no skipped
+  dimensions.
+- Both new examples keep one overhang warning each (small horizontal holes, which print fine
+  bridged); it is recorded in `expected.json`.

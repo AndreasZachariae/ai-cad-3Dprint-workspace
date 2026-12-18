@@ -16,9 +16,10 @@ decisions and deviations are logged in `setup/decisions.md`.
 
 ## Build status
 
-The repo is being built milestone by milestone. M0 (bootstrap) and M1 (toolchain, decisions
-D-011 to D-019) are complete and reviewed. **M2 (cadlib core and CLI) is implemented and waits
-for the owner's review** (decisions D-020 to D-026). Next: M3.
+The repo is being built milestone by milestone. M0 (bootstrap), M1 (toolchain, decisions
+D-011 to D-019) and M2 (cadlib core and CLI, D-020 to D-026) are complete. **M3 (drawings,
+orientation, strength) is implemented and waits for the owner's review** (decisions D-027 to
+D-030). Next: M4.
 
 ## Projects and the `cad` CLI (M2)
 
@@ -30,7 +31,23 @@ for the owner's review** (decisions D-020 to D-026). Next: M3.
   design orientation, optional `measures(p, parts) -> dict[str, float]` for requirement checks.
 - Use `cadlib.hardware` for screw holes, nut traps and insert pockets, and
   `cadlib.config.print_rules()` for clearances, walls and chamfers.
-- Golden examples: `examples/mounting-plate`, `examples/box-with-lid` (`expected.json`).
+- Golden examples: `examples/mounting-plate`, `examples/box-with-lid`, `examples/shelf-bracket`,
+  `examples/adapter-from-step` (`expected.json`).
+
+## Drawings, orientation, strength (M3)
+
+- Optional `critical_dims(p, parts) -> list` in model.py: `cadlib.drawing.Linear(part, p1, p2,
+  axis=..., requirement=...)` and `Diameter(part, at, diameter, axis, ...)` in design
+  coordinates; `drawing.holes(part, shape)` calls out holes. `cad build` writes
+  `output/drawing_<part>.svg` (first-angle, title block); dims that do not fit are skipped and
+  listed in the report, never drawn on top. `--no-drawing` skips drawings.
+- Optional `analysis(p, parts) -> list[LoadCase]` with `cadlib.strength` constructors
+  (`cantilever_bending`, `beam_bending`, `tension`, `bearing_pressure`, `pullout`; sections
+  `Rect`, `Round`, `Tube`, `RectTube`). Give the stress axis in design coordinates and link
+  the `load` requirement (`requirement="R2"`); cadlib applies the force, derating and the
+  cross-layer factor for each orientation. `load` checks use these results.
+- `print.orientation.<part>: auto` ranks candidates by printer fit, failing load cases, support
+  volume, utilization, printer, bed contact, height (D-028); the report explains the choice.
 
 ## Toolchain (M1)
 

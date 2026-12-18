@@ -19,7 +19,7 @@ from cadlib import build, cli
 from cadlib.config import EXAMPLES_DIR
 from cadlib.project import Project, new_project
 
-GOLDEN = ["mounting-plate", "box-with-lid"]
+GOLDEN = ["mounting-plate", "shelf-bracket", "box-with-lid", "adapter-from-step"]
 
 
 def read_stl(path: Path) -> np.ndarray:
@@ -73,6 +73,8 @@ def test_new_and_build_template(workspace: Path, capsys):
         "renders/body_right.png",
         "renders/body_print.png",
         "renders/assembly_iso.png",
+        "drawing_body.svg",
+        "renders/drawing_body.png",
     ]
     for name in expected:
         assert (out / name).is_file() and (out / name).stat().st_size > 0, name
@@ -82,6 +84,9 @@ def test_new_and_build_template(workspace: Path, capsys):
     report = json.loads((out / "report.json").read_text())
     assert report["ok"] and report["build"]["status"] == "ok"
     assert report["parts"][0]["printer"]["id"] == "a1-mini"
+    [drawing] = report["drawings"]
+    assert drawing["file"] == "output/drawing_body.svg" and drawing["skipped"] == []
+    assert report["parts"][0]["files"]["drawing"] == "output/drawing_body.svg"
     params = json.loads((out / "params.json").read_text())
     assert [p["name"] for p in params["schema"]] == ["length", "width", "height"]
     scene = json.loads((out / "viewer/scene.json").read_text())
@@ -122,6 +127,7 @@ def test_report_list_check_render(workspace: Path, capsys):
     assert cli.main(["check", "demo"]) == 0
     report = json.loads((workspace / "projects/demo/output/report.json").read_text())
     assert report["mode"] == "check" and report["ok"]
+    assert report["drawings"][0]["part"] == "body"  # carried over from the build
     assert cli.main(["render", "demo", "--views", "iso,print"]) == 0
     assert (workspace / "projects/demo/output/renders/body_print.png").is_file()
     capsys.readouterr()
@@ -274,3 +280,51 @@ def test_golden_example(slug: str, tmp_path: Path):
     assert {r["id"]: r["status"] for r in report["requirements"]} == expected["requirements"]
     summary = report["summary"]["checks"]
     assert {"errors": summary["errors"], "warnings": summary["warnings"]} == expected["checks"]
+    strength = {r["name"]: r["utilization"] for r in report.get("strength", [])}
+    for name, util in expected.get("strength", {}).items():
+        assert strength[name] == pytest.approx(util, abs=1e-3), name
+
+    # Drawings: one per part, and every critical dimension of the model is on it.
+    drawings = {d["part"]: d for d in report["drawings"]}
+    assert set(drawings) == set(expected["parts"])
+    for name, d in drawings.items():
+        assert (project.dir / d["file"]).is_file()
+        assert d["skipped"] == [], d["skipped"]
+        critical = [x for x in d["dims"] if x["kind"] != "overall"]
+        assert critical, name
+    assert "## Drawings" in project.report_md.read_text()
+
+
+# --- M3: orientation-sensitive strength, STEP fixture -------------------------------------------
+
+
+def test_shelf_bracket_standing_fails_its_load_requirement(tmp_path: Path):
+    project = copy_example("shelf-bracket", tmp_path)
+    project.edit(lambda data: data["print"]["orientation"].update(bracket="as-modeled"))
+    report = build.run_worker(project, "build", render=False, drawings=False)
+    r2 = next(r for r in report["requirements"] if r["id"] == "R2")
+    assert r2["status"] == "violated" and "plate_bending" in r2["evidence"]
+    plate = next(r for r in report["strength"] if r["name"] == "plate_bending")
+    assert plate["allowable"]["layer_factor"] == pytest.approx(0.5)
+    assert plate["utilization"] == pytest.approx(0.8715, abs=1e-3)  # 11.11 / 12.75
+    rationale = report["parts"][0]["orientation"]["rationale"]
+    assert rationale.startswith("set in project.yaml") and "auto would pick face:+Y" in rationale
+    assert cli._exit_code(report) == 1
+    md = project.report_md.read_text()
+    assert "## Strength" in md and "across the layers" in md
+
+
+def test_adapter_fixture_is_reproducible(tmp_path: Path):
+    """The committed STEP fixtures match what the generator script produces."""
+    import importlib.util
+
+    script = Path(__file__).parent / "fixtures" / "make_adapter_refs.py"
+    spec = importlib.util.spec_from_file_location("make_adapter_refs", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.main(tmp_path)
+    committed = EXAMPLES_DIR / "adapter-from-step" / "input" / "refs"
+    for name in ("flange.step", "tube.step"):
+        new, old = import_step(tmp_path / name), import_step(committed / name)
+        assert new.volume == pytest.approx(old.volume, rel=1e-9), name
+        assert tuple(new.bounding_box().size) == pytest.approx(tuple(old.bounding_box().size))

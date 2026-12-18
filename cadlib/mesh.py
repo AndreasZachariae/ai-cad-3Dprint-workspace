@@ -231,3 +231,32 @@ def overhangs(mesh: Mesh, max_angle_deg: float, bed_tolerance: float = 0.01) -> 
         face_ids=face_ids,
         triangle_mask=mask,
     )
+
+
+def support_volume(mesh: Mesh, mask: np.ndarray, max_rays: int = 512) -> float:
+    """Estimated support volume (mm³) under the overhanging triangles in `mask`.
+
+    For each overhanging triangle: its area projected onto the bed × the distance
+    straight down to the part below it, or to the bed. With more than `max_rays`
+    triangles, an area-weighted sample estimates the mean height (deterministic).
+    An estimate: slicers add interface gaps and may use tree supports.
+    """
+    if not mask.any():
+        return 0.0
+    centroids = mesh.corners[mask].mean(axis=1)
+    projected = mesh.areas[mask] * np.abs(mesh.normals[mask][:, 2])
+    total = float(projected.sum())
+    if total <= 0:
+        return 0.0
+    if len(centroids) > max_rays:
+        rng = np.random.default_rng(0)
+        pick = rng.choice(len(centroids), size=max_rays, p=projected / total)
+        origins = centroids[pick]
+    else:
+        origins = centroids
+    down = np.tile([0.0, 0.0, -1.0], (len(origins), 1))
+    hits = ray_hits(mesh, origins, down, eps=1e-4)
+    height = np.minimum(hits, np.maximum(origins[:, 2], 0.0))
+    if len(centroids) > max_rays:
+        return total * float(height.mean())
+    return float((projected * height).sum())

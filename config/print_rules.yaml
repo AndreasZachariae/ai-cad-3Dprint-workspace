@@ -34,3 +34,9 @@ inserts:
   brand: ruthex             # ruthex | CNCKitchen   (owner's brand not known yet: D-022)
   length: standard          # standard | short
   extra_depth_mm: 1.0       # pocket deeper than the insert, room for displaced plastic
+
+# Technical drawings (cadlib.drawing, decisions D-027).
+drawing:
+  projection: first-angle   # first-angle (ISO 128 method E, usual in Europe) | third-angle
+  font_size_mm: 3.0         # dimension text height
+  drawn_by: cadlib

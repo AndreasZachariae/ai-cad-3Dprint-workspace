@@ -84,7 +84,12 @@ def cmd_build(args: argparse.Namespace) -> int:
     project = _project(args.project)
     overrides = params.parse_cli_overrides(args.param or [])
     result = build.run_worker(
-        project, "build", overrides, render=not args.no_render, timeout=args.timeout
+        project,
+        "build",
+        overrides,
+        render=not args.no_render,
+        timeout=args.timeout,
+        drawings=not args.no_drawing,
     )
     if args.json:
         _print_json(result)
@@ -245,6 +250,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--param", action="append", metavar="NAME=VALUE", help="override a parameter (repeatable)"
     )
     b.add_argument("--no-render", action="store_true", help="skip PNG renders")
+    b.add_argument("--no-drawing", action="store_true", help="skip the SVG drawings")
     project_cmd("check", "re-run checks on the existing output/ STEP files")
     r = project_cmd("render", "PNG renders from the existing output/ STEP files")
     r.add_argument("--views", help="comma list of iso,front,top,right,print,assembly (default all)")

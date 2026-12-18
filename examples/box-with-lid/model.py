@@ -7,6 +7,7 @@ The lid is modelled lip-down as assembled; cadlib flips it lip-up for printing.
 
 from build123d import Align, Axis, Part, Pos, RectangleRounded, chamfer, extrude
 
+from cadlib import drawing as dwg
 from cadlib.config import print_rules
 from cadlib.params import Param, params_dataclass
 
@@ -80,6 +81,68 @@ def measures(p: Params, parts: dict[str, Part]) -> dict[str, float]:
         "lid_lip_y": lip_box.size.Y,
         "clear_height": lip_box.min.Z - floor_top,
     }
+
+
+def critical_dims(p: Params, parts: dict[str, Part]) -> list:
+    """The fit dimensions of R1/R2 on both parts, and the wall and floor thickness."""
+    box, lid = parts["box"], parts["lid"]
+    m = measures(p, parts)
+    ix, iy = m["box_inner_x"] / 2, m["box_inner_y"] / 2
+    lx, ly = m["lid_lip_x"] / 2, m["lid_lip_y"] / 2
+    lip_z = lid.faces().filter_by(Axis.Z).group_by(Axis.Z)[0][0].center().Z
+    floor_top = box.faces().filter_by(Axis.Z).group_by(Axis.Z)[1][0].center().Z
+    return [
+        dwg.Linear(
+            "box",
+            (-ix, 0, p.height),
+            (ix, 0, p.height),
+            axis="X",
+            view="top",
+            name="box_inner_x",
+            requirement="R1",
+        ),
+        dwg.Linear(
+            "box",
+            (0, -iy, p.height),
+            (0, iy, p.height),
+            axis="Y",
+            view="top",
+            name="box_inner_y",
+            requirement="R2",
+        ),
+        dwg.Linear(
+            "box", (p.length / 2, 0, p.height), (ix, 0, p.height), axis="X", view="top", name="wall"
+        ),
+        dwg.Linear(
+            "box",
+            (0, -p.width / 2, 0),
+            (0, -p.width / 2, floor_top),
+            axis="Z",
+            view="right",
+            name="floor",
+        ),
+        dwg.Linear(
+            "lid",
+            (-lx, -ly, lip_z),
+            (lx, -ly, lip_z),
+            axis="X",
+            view="front",
+            name="lid_lip_x",
+            requirement="R1",
+        ),
+        dwg.Linear(
+            "lid",
+            (lx, -ly, lip_z),
+            (lx, ly, lip_z),
+            axis="Y",
+            view="right",
+            name="lid_lip_y",
+            requirement="R2",
+        ),
+        dwg.Linear(
+            "lid", (lx, -ly, lip_z), (lx, -ly, p.height), axis="Z", view="front", name="lip_height"
+        ),
+    ]
 
 
 if __name__ == "__main__":  # VS Code "Run" → OCP CAD Viewer preview

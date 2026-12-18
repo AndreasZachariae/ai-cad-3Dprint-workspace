@@ -140,6 +140,12 @@ class InsertRules(_Strict):
     extra_depth_mm: float = Field(ge=0)
 
 
+class DrawingRules(_Strict):
+    projection: Literal["first-angle", "third-angle"] = "first-angle"
+    font_size_mm: float = Field(default=3.0, ge=1.8, le=7.0)
+    drawn_by: str = "cadlib"
+
+
 class PrintRules(_Strict):
     min_wall_mm: float = Field(gt=0)
     min_feature_mm: float = Field(gt=0)
@@ -151,6 +157,7 @@ class PrintRules(_Strict):
     export: ExportRules
     analysis: AnalysisRules
     inserts: InsertRules
+    drawing: DrawingRules = DrawingRules()
 
 
 # --- loading ------------------------------------------------------------------------

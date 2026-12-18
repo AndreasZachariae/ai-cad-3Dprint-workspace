@@ -21,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--overrides", default="{}")
     parser.add_argument("--views", default="")
     parser.add_argument("--no-render", action="store_true")
+    parser.add_argument("--no-drawing", action="store_true")
     args = parser.parse_args(argv)
 
     from cadlib import render
@@ -34,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         overrides=json.loads(args.overrides),
         views=[v for v in args.views.split(",") if v] or None,
         render=not args.no_render,
+        drawings=not args.no_drawing,
     )
     sys.stdout.flush()
     print(RESULT_MARKER + json.dumps(report, ensure_ascii=False), flush=True)

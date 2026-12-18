@@ -7,7 +7,6 @@ named params, named measurements (`measures()` in model.py) and geometry queries
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
@@ -69,7 +68,7 @@ class EvalContext:
     measures: dict[str, float] = field(default_factory=dict)
     measures_error: str | None = None
     load_ref: Callable[[str], Any] | None = None
-    analysis: list[dict[str, Any]] | None = None  # strength results (M3)
+    analysis: list[dict[str, Any]] | None = None  # resolved strength records
 
 
 @dataclass
@@ -231,12 +230,23 @@ def eval_ref_clearance(check: RefClearanceCheck, ctx: EvalContext) -> Outcome:
 def eval_load(check: LoadCheck, ctx: EvalContext, requirement_id: str) -> Outcome:
     results = [r for r in (ctx.analysis or []) if r.get("requirement") == requirement_id]
     if not results:
-        raise Unverifiable("no analysis() result for this requirement (strength calcs: M3)")
-    worst = max(results, key=lambda r: r.get("utilization", math.inf))
-    util = worst.get("utilization", math.inf)
+        raise Unverifiable(
+            "no strength calculation for this requirement: add a load case with "
+            f"requirement={requirement_id!r} to analysis() in model.py (cadlib.strength)"
+        )
+    broken = [r for r in results if r.get("utilization") is None]
+    if broken:
+        raise Unverifiable(
+            "; ".join(f"{r['name']}: {r.get('error', 'not evaluated')}" for r in broken)
+        )
+    worst = max(results, key=lambda r: r["utilization"])
+    util = worst["utilization"]
     limit = 1.0 / check.safety_factor
+    names = ", ".join(r["name"] for r in results)
     return Outcome(
-        util <= limit, f"utilization {util:.2f} (limit {limit:.2f} for SF {check.safety_factor:g})"
+        util <= limit + 1e-9,
+        f"worst utilization {util:.2f} ({worst['name']}; limit {limit:.2f} for SF "
+        f"{check.safety_factor:g}; {check.force_N:g} N; cases: {names})",
     )
 
 

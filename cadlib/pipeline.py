@@ -30,6 +30,7 @@ from cadlib import mesh as meshlib
 from cadlib import orientation as orientlib
 from cadlib import params as paramlib
 from cadlib import report as reportlib
+from cadlib import strength as strengthlib
 from cadlib.project import (
     GEOMETRY_REF_SUFFIXES,
     MESH_REF_SUFFIXES,
@@ -37,7 +38,7 @@ from cadlib.project import (
     ProjectError,
     active_project,
 )
-from cadlib.schema import PART_NAME_RE, ProjectFile
+from cadlib.schema import PART_NAME_RE, LoadCheck, ProjectFile
 
 TOOLCHAIN_PACKAGES = ("cadlib", "build123d", "bd_warehouse", "ocp-tessellate", "pyvista")
 ALL_VIEWS = ("iso", "front", "top", "right", "print", "assembly")
@@ -225,6 +226,71 @@ def run_measures(module, instance, parts, project: Project) -> tuple[dict[str, f
         return {}, f"{rec['type']}: {rec['message']}{where}"
 
 
+def _optional_call(name: str, module, instance, parts, project: Project):
+    """Call an optional model.py function; (result, error text or None)."""
+    fn = getattr(module, name, None)
+    if not callable(fn):
+        return None, None
+    try:
+        with active_project(project.dir):
+            return fn(instance, parts), None
+    except BaseException as exc:  # noqa: BLE001
+        rec = error_record(name, exc, project.model_path)
+        where = f" ({rec['file']}:{rec['line']})" if rec["line"] else ""
+        return None, f"{rec['type']}: {rec['message']}{where}"
+
+
+def run_analysis(module, instance, parts, project: Project):
+    """Load cases from `analysis(p, parts)`; (cases, warnings)."""
+    result, error = _optional_call("analysis", module, instance, parts, project)
+    if error:
+        return [], [f"analysis() failed: {error}"]
+    cases, warnings = [], []
+    for item in list(result or []):
+        if not isinstance(item, strengthlib.LoadCase):
+            warnings.append(
+                f"analysis() returned a {type(item).__name__}; use the cadlib.strength helpers"
+            )
+        elif item.part not in parts:
+            warnings.append(f"analysis(): load case {item.name!r} names unknown part {item.part!r}")
+        else:
+            cases.append(item)
+    names = [c.name for c in cases]
+    dupes = sorted({n for n in names if names.count(n) > 1})
+    if dupes:
+        warnings.append(f"analysis(): duplicate load case names {dupes}")
+    return cases, warnings
+
+
+def run_critical_dims(module, instance, parts, project: Project):
+    """Drawing items from `critical_dims(p, parts)`, or hole callouts by default."""
+    from cadlib import drawing as drawinglib
+
+    if not callable(getattr(module, "critical_dims", None)):
+        items = []
+        for name, shape in parts.items():
+            try:
+                items += drawinglib.holes(name, shape)
+            except Exception:  # noqa: BLE001 - optional callouts
+                pass
+        return items, []
+    result, error = _optional_call("critical_dims", module, instance, parts, project)
+    if error:
+        return [], [f"critical_dims() failed: {error}"]
+    items, warnings = [], []
+    for item in list(result or []):
+        if not isinstance(item, (drawinglib.Linear, drawinglib.Diameter)):
+            warnings.append(
+                f"critical_dims() returned a {type(item).__name__}; use cadlib.drawing.Linear "
+                "or Diameter"
+            )
+        elif item.part not in parts:
+            warnings.append(f"critical_dims(): unknown part {item.part!r}")
+        else:
+            items.append(item)
+    return items, warnings
+
+
 # --- helpers ------------------------------------------------------------------------
 
 
@@ -310,6 +376,7 @@ def run(
     overrides: dict[str, Any] | None = None,
     views: list[str] | None = None,
     render: bool = True,
+    drawings: bool = True,
 ) -> dict[str, Any]:
     """Run the pipeline and write the report. Returns the report dict."""
     started = time.perf_counter()
@@ -320,7 +387,7 @@ def run(
         timing[name] = round(time.perf_counter() - t0, 3)
 
     try:
-        _run(project, mode, overrides or {}, views, render, report, stage)
+        _run(project, mode, overrides or {}, views, render, drawings, report, stage)
         report["build"]["status"] = "ok"
     except StageError as exc:
         report["build"]["error"] = exc.error
@@ -349,7 +416,7 @@ def write_report(project: Project, report: dict[str, Any]) -> None:
     project.report_md.write_text(reportlib.markdown(report), encoding="utf-8")
 
 
-def _run(project, mode, overrides, views, render, report, stage) -> None:
+def _run(project, mode, overrides, views, render, drawings, report, stage) -> None:
     t0 = time.perf_counter()
     try:
         pf = project.load()
@@ -415,6 +482,18 @@ def _run(project, mode, overrides, views, render, report, stage) -> None:
     if unknown:
         report["build"]["warnings"].append(f"orientation set for unknown part(s): {unknown}")
 
+    # Strength load cases first: they are independent of the print orientation, and the
+    # orientation scoring asks how each candidate changes their utilization.
+    t0 = time.perf_counter()
+    cases, analysis_warnings = run_analysis(module, instance, parts, project)
+    report["build"]["warnings"] += analysis_warnings
+    load_checks = {
+        r.id: (r.check if isinstance(r.check, LoadCheck) else None)
+        for r in pf.active_requirements()
+    }
+    evaluated = strengthlib.evaluate(cases, load_checks, material)
+    stage("analysis", t0)
+
     # Per part: validity, orientation, printer, printability.
     t0 = time.perf_counter()
     max_overhang = material.max_overhang_deg.value
@@ -422,6 +501,7 @@ def _run(project, mode, overrides, views, render, report, stage) -> None:
     pick = printability.printer_for_size(material.id, pf.print.printer)
     an = rules.analysis
     part_info, placed, meshes, placed_meshes, overhang_faces, volumes = [], {}, {}, {}, {}, {}
+    rotations: dict[str, tuple[float, float, float]] = {}
     check_results: list[checklib.CheckResult] = []
     for name, shape in parts.items():
         valid, vinfo = printability.validity(name, shape, name in pf.print.allow_multiple_solids)
@@ -430,7 +510,22 @@ def _run(project, mode, overrides, views, render, report, stage) -> None:
         mesh = meshlib.mesh_shape(shape, an.mesh_tolerance_mm, an.mesh_angular_tolerance_deg)
         meshes[name] = mesh
         spec = pf.print.orientation.get(name, "auto")
-        orient = orientlib.choose(mesh, spec, max_overhang, an.bed_tolerance_mm, pick, rank)
+        part_loads = [ev for ev in evaluated if ev.case.part == name and not ev.error]
+
+        def scorer(rotation, part_loads=part_loads):
+            return [(ev.case.name, *_util_limit(ev, material, rotation)) for ev in part_loads]
+
+        orient = orientlib.choose(
+            mesh,
+            spec,
+            max_overhang,
+            an.bed_tolerance_mm,
+            pick,
+            rank,
+            loads=scorer if part_loads else None,
+            part_volume=volume,
+        )
+        rotations[name] = orient.rotation_deg
         location = orientlib.placement(shape, orient.rotation_deg)
         placed[name] = shape.moved(location)
         pmesh = mesh.transformed(meshlib.location_matrix(location))
@@ -528,6 +623,29 @@ def _run(project, mode, overrides, views, render, report, stage) -> None:
             }
         )
     report["parts"] = part_info
+    strength_records = [
+        strengthlib.resolve(ev, material, rotations.get(ev.case.part)) for ev in evaluated
+    ]
+    report["strength"] = strength_records
+    for rec in strength_records:
+        if rec["requirement"] and load_checks.get(rec["requirement"]) is not None:
+            continue  # reported through the load requirement
+        status = {"pass": "pass", "fail": "fail"}.get(rec["status"], "skip")
+        message = (
+            f"utilization {rec['utilization']:.2f} (limit {rec['limit']:.2f})"
+            if rec["utilization"] is not None
+            else rec.get("error", "")
+        )
+        check_results.append(
+            checklib.CheckResult(
+                f"strength:{rec['name']}",
+                f"Strength {rec['name']}",
+                "warning",
+                status,
+                message,
+                rec["part"],
+            )
+        )
     from build123d import Compound
 
     asm = Compound(list(parts.values()))
@@ -553,6 +671,17 @@ def _run(project, mode, overrides, views, render, report, stage) -> None:
         export.assembly_step(parts, out / "assembly.step", pf.slug)
         report["assembly"]["files"]["step"] = "output/assembly.step"
         stage("export", t0)
+
+        if drawings:
+            t0 = time.perf_counter()
+            report["drawings"] = _drawings(
+                project, pf, module, instance, parts, part_info, material, rules, report, png=render
+            )
+            stage("drawings", t0)
+    elif mode == "check":
+        previous = read_json(project.report_json) or {}
+        if previous.get("drawings"):
+            report["drawings"] = previous["drawings"]
 
     refs, ref_warnings = _load_refs(project) if mode in ("build", "render") else ({}, [])
     report["build"]["warnings"] += ref_warnings
@@ -594,12 +723,54 @@ def _run(project, mode, overrides, views, render, report, stage) -> None:
             measures=measures,
             measures_error=measures_error,
             load_ref=lambda n: _load_ref(project, n),
+            analysis=strength_records,
         )
         entries, req_results = checklib.evaluate_requirements(pf, ctx)
         report["requirements"] = entries
         check_results += req_results
         stage("checks", t0)
     report["checks"] = [c.as_dict() for c in check_results]
+
+
+def _util_limit(ev, material, rotation) -> tuple[float, float, float]:
+    util, cos_z = ev.utilization(material, rotation)
+    return util, ev.limit, cos_z
+
+
+def _drawings(project, pf, module, instance, parts, part_info, material, rules, report, png):
+    """SVG drawing per part; PNG previews in renders/ unless renders are off."""
+    from cadlib import drawing as drawinglib
+
+    items, warnings = run_critical_dims(module, instance, parts, project)
+    report["build"]["warnings"] += warnings
+    settings = drawinglib.Settings(
+        projection=rules.drawing.projection,
+        font_size=rules.drawing.font_size_mm,
+        drawn_by=rules.drawing.drawn_by,
+    )
+    revision = drawinglib.git_revision(project.dir)
+    by_name = {p["name"]: p for p in part_info}
+    out = []
+    for name, shape in parts.items():
+        info = drawinglib.TitleInfo(
+            pf.name, pf.slug, name, material.id, by_name[name]["printer"]["id"] or "–", revision
+        )
+        svg = project.output_dir / f"drawing_{name}.svg"
+        png_path = project.output_dir / "renders" / f"drawing_{name}.png" if png else None
+        try:
+            result = drawinglib.make_drawing(shape, name, items, info, svg, settings, png_path)
+        except Exception as exc:  # noqa: BLE001 - a drawing must not fail the build
+            report["build"]["warnings"].append(
+                f"drawing of {name} failed: {type(exc).__name__}: {exc}"
+            )
+            out.append({"part": name, "error": f"{type(exc).__name__}: {exc}"})
+            continue
+        entry = result.as_dict()
+        entry["file"] = _rel_project(project, svg)
+        entry["png"] = _rel_project(project, png_path) if png_path else None
+        by_name[name]["files"]["drawing"] = entry["file"]
+        out.append(entry)
+    return out
 
 
 def _load_ref(project: Project, name: str):

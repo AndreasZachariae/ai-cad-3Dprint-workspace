@@ -1,0 +1,50 @@
+# Golden example (spec §15): expected results in expected.json, checked by tests.
+schema_version: 1
+name: Adapter from STEP
+slug: adapter-from-step
+created: 2026-12-18
+status: done
+purpose: >-
+  Turns an existing round flange (vendor STEP) into a socket for a 16 mm tube: the
+  flange keeps its four mounting holes and gets a sleeve with a sliding fit.
+print:
+  printer: auto
+  material: PETG
+  nozzle_mm: 0.4
+  orientation:
+    adapter: auto
+requirements:
+  - id: R1
+    text: The 16 mm tube slides into the sleeve (sliding fit, 0.2 mm per side)
+    kind: fit
+    added: 2026-12-18
+    source: user
+    check: {type: clearance, hole: "measure:bore_d", shaft: "measure:tube_d",
+            clearance_mm: 0.2, per_side: true, tol_mm: 0.02}
+    status: open
+    evidence: ""
+  - id: R2
+    text: The tube (input/refs/tube.step, as assembled) does not collide with the adapter
+    kind: fit
+    added: 2026-12-18
+    source: user
+    check: {type: ref_clearance, part: adapter, ref: tube.step, min_mm: 0.0}
+    status: open
+    evidence: ""
+  - id: R3
+    text: Keep the flange's four Ø4.5 mounting holes
+    kind: feature
+    added: 2026-12-18
+    source: user
+    check: {type: hole, part: adapter, diameter_mm: 4.5, count: 4, tol_mm: 0.01}
+    status: open
+    evidence: ""
+  - id: R4
+    text: The tube is held over at least 20 mm of its length
+    kind: dimension
+    added: 2026-12-18
+    source: claude
+    check: {type: dimension, value: "measure:engagement", min_mm: 20.0}
+    status: open
+    evidence: ""
+params: {}

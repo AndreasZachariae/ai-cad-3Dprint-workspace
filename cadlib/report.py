@@ -1,11 +1,12 @@
 """`report.json` → `report.md` and the compact CLI summary (spec §9.1 steps 7-8).
 
 `report.md` is committed, so it contains no timestamps: rebuilding unchanged inputs
-gives an identical file. Strength and drawing sections arrive in M3.
+gives an identical file.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 REPORT_SCHEMA = 1
@@ -98,6 +99,8 @@ def markdown(report: dict[str, Any]) -> str:
             )
             out.append(f"  Printer {p['printer']['id'] or 'none'}: {p['printer']['reason']}.")
         out.append("")
+        for p in parts:
+            out += _candidates(p)
 
     reqs = report.get("requirements", [])
     if reqs:
@@ -115,6 +118,9 @@ def markdown(report: dict[str, Any]) -> str:
                 f"{r['status']} | {r['evidence']} |"
             )
         out.append("")
+
+    out += _strength(report.get("strength") or [])
+    out += _drawings(report.get("drawings") or [])
 
     checks = report.get("checks", [])
     if checks:
@@ -134,6 +140,122 @@ def markdown(report: dict[str, Any]) -> str:
     out += ["## Toolchain", ""]
     out += [f"- {k} {v}" for k, v in report.get("toolchain", {}).items()]
     return "\n".join(out).rstrip() + "\n"
+
+
+def _num(value: float | None, digits: int = 3) -> str:
+    if value is None:
+        return "–"
+    if value == 0:
+        return "0"
+    mag = math.floor(math.log10(abs(value)))
+    dec = max(0, digits - 1 - mag)
+    return f"{value:.{dec}f}".rstrip("0").rstrip(".") if dec else f"{value:.0f}"
+
+
+def _candidates(part: dict[str, Any]) -> list[str]:
+    cands = part["orientation"].get("candidates") or []
+    if not cands:
+        return []
+    chosen = part["orientation"]["chosen"]
+    chosen = "face:-Z" if chosen == "as-modeled" else chosen
+    has_loads = any(c.get("worst_utilization") is not None for c in cands)
+    head = "| Candidate | Printer | Overhang mm² | Support mm³ | "
+    head += "Worst load util. | " if has_loads else ""
+    head += "Bed contact mm² | Height mm |"
+    out = [
+        f"Orientation candidates for **{part['name']}** (✔ = used):",
+        "",
+        head,
+        "|" + "---|" * (head.count("|") - 1),
+    ]
+    for c in cands:
+        name = f"**{c['name']}** ✔" if c["name"] == chosen else c["name"]
+        row = f"| {name} | {c['printer'] or 'none'} | {c['overhang_mm2']:.0f} | "
+        row += f"{c['support_mm3']:.0f} | "
+        if has_loads:
+            util = c.get("worst_utilization")
+            fails = c.get("failing_loads") or []
+            row += f"{_num(util, 2)}{' ✖ ' + ', '.join(fails) if fails else ''} | "
+        row += f"{c['bed_contact_mm2']:.0f} | {c['size_mm'][2]:.1f} |"
+        out.append(row)
+    return out + [""]
+
+
+def _strength(records: list[dict[str, Any]]) -> list[str]:
+    if not records:
+        return []
+    out = [
+        "## Strength",
+        "",
+        "Hand calculations (`cadlib.strength`, spec §9.4). Allowable stress = TDS tensile "
+        "strength (X-Y) × derating × layer factor; a load requirement is met when "
+        "utilization ≤ 1/SF.",
+        "",
+        "| | Case | Part | Req. | Stress MPa | Allowable MPa | Utilization | Limit (1/SF) |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for r in records:
+        icon = ICON.get(r["status"], "?") if r["status"] != "error" else "?"
+        stress = r.get("results", {}).get("stress_MPa")
+        allow = (r.get("allowable") or {}).get("value_MPa")
+        out.append(
+            f"| {icon} | {r['name']} | {r['part']} | {r['requirement'] or ''} | {_num(stress)} | "
+            f"{_num(allow)} | {_num(r['utilization'], 2)} | {r['limit']:.2f} |"
+        )
+    out.append("")
+    for r in records:
+        title = f"### {r['name']} — {r['title']}"
+        out += [title, ""]
+        if r["status"] == "error":
+            out += [f"Not evaluated: {r.get('error')}", ""]
+            continue
+        inputs = r["inputs"]
+        given = [f"{k} = {v}" for k, v in inputs.items() if k not in ("force", "F_N", "E_MPa")]
+        results = r["results"]
+        al = r["allowable"]
+        res = ", ".join(f"{k} = {_num(v)}" for k, v in results.items())
+        out += [
+            f"- Formula: {r['formula']}",
+            f"- Load: {inputs['force']}",
+            f"- Inputs: {'; '.join(given)}; E = {_num(inputs['E_MPa'])} MPa (TDS X-Y)",
+            f"- Results: {res}",
+            f"- Stress direction: design {r['stress_axis_design']} → print "
+            f"{r['stress_axis_print']}: {al['layer_note']}",
+            f"- Allowable: {_num(al['tds_MPa'])} MPa (TDS X-Y) × {al['derating']:g} derating × "
+            f"{al['layer_factor']:.2f} layer factor"
+            + (f" × {al['shear_factor']:g} shear" if al.get("shear_factor") else "")
+            + f" = {_num(al['value_MPa'])} MPa",
+            f"- Utilization: {r['utilization']:.2f} "
+            f"{'≤' if r['status'] == 'pass' else '>'} {r['limit']:.2f} (SF {r['safety_factor']:g})"
+            f" → **{r['status']}**",
+            f"- Assumptions: {'; '.join(r['assumptions'])}.",
+            "",
+        ]
+    return out
+
+
+def _drawings(entries: list[dict[str, Any]]) -> list[str]:
+    if not entries:
+        return []
+    out = ["## Drawings", ""]
+    for d in entries:
+        if d.get("error"):
+            out += [f"- **{d['part']}**: failed: {d['error']}"]
+            continue
+        dims = d.get("dims", [])
+        shown = [x for x in dims if x["status"] == "drawn"]
+        crit = [
+            f"{x['label']}{' (' + x['requirement'] + ')' if x.get('requirement') else ''}"
+            for x in shown
+            if x["kind"] != "overall"
+        ]
+        out.append(
+            f"- **{d['part']}**: `{d['file']}`, {d['page']} {d['scale_text']}, "
+            f"{len(shown)} dimensions" + (f"; critical: {', '.join(crit)}" if crit else "")
+        )
+        for x in d.get("skipped", []):
+            out.append(f"  - skipped {x['name']} ({x.get('label', '')}): {x.get('reason', '')}")
+    return out + [""]
 
 
 def summary_text(report: dict[str, Any]) -> str:
@@ -172,6 +294,26 @@ def summary_text(report: dict[str, Any]) -> str:
         f"{rq.get('unverifiable', 0)} unverifiable · {rq.get('open', 0)} open"
         + (f" · {rq['proposed']} proposed" if rq.get("proposed") else "")
     )
+    strength = report.get("strength") or []
+    if strength:
+        rated = [r for r in strength if r.get("utilization") is not None]
+        worst = max(rated, key=lambda r: r["utilization"] / r["limit"], default=None)
+        text = f"  strength: {len(strength)} case(s)"
+        if worst:
+            text += (
+                f", worst {worst['name']} utilization {worst['utilization']:.2f} "
+                f"(limit {worst['limit']:.2f})"
+            )
+        lines.append(text)
+    for d in report.get("drawings") or []:
+        if d.get("error"):
+            lines.append(f"  drawing {d['part']}: FAILED ({d['error']})")
+        else:
+            skipped = len(d.get("skipped", []))
+            lines.append(
+                f"  drawing {d['part']}: {d['file']} ({d['page']} {d['scale_text']}, "
+                f"{d['drawn']} dims" + (f", {skipped} skipped" if skipped else "") + ")"
+            )
     for warning in build.get("warnings", []):
         lines.append(f"  ⚠ {warning}")
     bad = failing(report)

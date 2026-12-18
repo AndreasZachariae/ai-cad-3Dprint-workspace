@@ -82,7 +82,7 @@ def choose(shape, spec="auto", material="PLA"):
 def test_auto_flips_lid_lip_up():
     result = choose(lid())
     assert result.name == "face:+Z"
-    assert "as-modeled: overhang" in result.rationale
+    assert "as-modeled (face:-Z): overhang" in result.rationale
     as_modeled = next(c for c in result.candidates if c.name == "face:-Z")
     assert as_modeled.overhang_mm2 > 500
 
@@ -110,7 +110,9 @@ def test_auto_prefers_an_orientation_that_fits():
 def test_explicit_orientation():
     result = choose(lid(), "face:+X")
     assert result.name == "face:+X" and result.rotation_deg == (0.0, 90.0, 0.0)
-    assert result.candidates == []
+    # Candidates are still scored, so the report can say what auto would pick.
+    assert result.rationale.startswith("set in project.yaml")
+    assert "auto would pick face:+Z" in result.rationale
 
 
 @pytest.mark.parametrize("face", ["-Z", "+Z", "+X", "-X", "+Y", "-Y"])
@@ -127,6 +129,73 @@ def test_face_down_rotations(face):
     assert (bb.min.X + bb.max.X, bb.min.Y + bb.max.Y, bb.min.Z) == pytest.approx(
         (0, 0, 0), abs=1e-9
     )
+
+
+@pytest.mark.parametrize(
+    "normal", [(1, 0, -1), (0, 1, 1), (1, 2, 3), (-3, 1, 0.5), (0, 0, 1), (0, 0, -1), (1, 0, 0)]
+)
+def test_euler_down_turns_the_normal_down(normal):
+    rotation = orientlib.euler_down(normal)
+    n = np.asarray(normal, dtype=float) / np.linalg.norm(normal)
+    assert orientlib.rotation_matrix(rotation) @ n == pytest.approx((0, 0, -1), abs=1e-4)
+    assert orientlib.rotation_for(orientlib.rot_name(rotation)) == pytest.approx(rotation)
+
+
+def test_support_volume_of_a_table():
+    # 40 x 40 x 5 top on a 10 x 10 pillar, 20 mm above the bed:
+    # (1600 - 100) mm² of underside x 20 mm = 30000 mm³.
+    table = Box(10, 10, 20, align=BOTTOM) + Pos(0, 0, 20) * Box(40, 40, 5, align=BOTTOM)
+    mesh = meshlib.mesh_shape(table)
+    over = meshlib.overhangs(mesh, 45)
+    assert over.area_mm2 == pytest.approx(1500, rel=1e-6)
+    assert meshlib.support_volume(mesh, over.triangle_mask) == pytest.approx(30000, rel=1e-3)
+    # Sampled estimate for many triangles stays close.
+    assert meshlib.support_volume(mesh, over.triangle_mask, max_rays=2) == pytest.approx(30000)
+
+
+def test_large_inclined_face_is_a_candidate():
+    # A wedge: its 30° slope (60 x 46.2 mm) is the largest face and not axis-aligned.
+    from build123d import Polygon, Rot, extrude
+
+    wedge = Rot(90, 0, 0) * extrude(Polygon((0, 0), (40, 0), (0, 23.094), align=None), 60)
+    names = orientlib.planar_candidates(meshlib.mesh_shape(wedge))
+    assert len(names) == 1 and names[0].startswith("rot:[")
+    result = choose(wedge)
+    slope = next(c for c in result.candidates if c.name == names[0])
+    assert slope.bed_contact_mm2 == pytest.approx(60 * 46.188, rel=1e-3)
+
+
+def l_bracket():
+    """Arm along X on the bed, wall plate standing up at x = 0 (stress along Z)."""
+    return Box(80, 30, 6, align=(Align.MIN, Align.CENTER, Align.MIN)) + Box(
+        6, 30, 60, align=(Align.MIN, Align.CENTER, Align.MIN)
+    )
+
+
+def test_load_direction_flips_the_l_bracket():
+    shape = l_bracket()
+    # Without loads, the largest bed contact (the arm) wins: the plate stands upright.
+    assert choose(shape).name == "face:-Z"
+
+    # Plate bending stress along Z with utilization 0.3 in the layer plane, limit 0.5;
+    # across the layers (factor 0.5) it would be 0.6 and fail.
+    def loads(rotation):
+        cos_z = abs(float((rotation @ np.array([0.0, 0.0, 1.0]))[2]))
+        return [("plate", 0.3 / (1 - 0.5 * cos_z**2), 0.5, cos_z)]
+
+    mesh = meshlib.mesh_shape(shape)
+    rank = {p: i for i, p in enumerate(config.printers().selection_order)}
+    result = orientlib.choose(
+        mesh, "auto", 45, 0.01, printability.printer_for_size("PLA", "auto"), rank, loads=loads
+    )
+    # Any orientation that lays the plate's Z stress into the layer plane will do:
+    # face:-X (plate back on the bed, 1800 mm² contact) beats face:±Y (804 mm²).
+    assert result.name == "face:-X"
+    chosen = next(c for c in result.candidates if c.name == result.name)
+    assert chosen.loads[0]["across_layers_cos"] == pytest.approx(0, abs=1e-9)
+    as_modeled = result.candidates[0].as_dict()
+    assert as_modeled["failing_loads"] == ["plate"]
+    assert "fails plate" in result.rationale and "in the layer plane" in result.rationale
 
 
 # --- mesh based checks -----------------------------------------------------------------
