@@ -41,9 +41,11 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     CAD_WORKSPACE_CONTAINER=1 \
     PYTHONUNBUFFERED=1
 
-# Directories that are owned by the remote user: venv, ~/.claude (volume mount
-# point, so the volume inherits the ownership), shell history (volume).
-RUN install -d -o ${USERNAME} -g ${USERNAME} /opt/venv /commandhistory /home/${USERNAME}/.claude \
+# Directories that are owned by the remote user: venv, ~/.claude and
+# ~/.vscode-server (volume mount points, so the volumes inherit the ownership),
+# shell history (volume).
+RUN install -d -o ${USERNAME} -g ${USERNAME} /opt/venv /commandhistory \
+        /home/${USERNAME}/.claude /home/${USERNAME}/.vscode-server \
     && touch /commandhistory/.bash_history /commandhistory/.zsh_history \
     && chown ${USERNAME}:${USERNAME} /commandhistory/.bash_history /commandhistory/.zsh_history \
     && echo 'export HISTFILE=/commandhistory/.bash_history PROMPT_COMMAND="history -a; ${PROMPT_COMMAND:-}"' >> /home/${USERNAME}/.bashrc \

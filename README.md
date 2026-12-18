@@ -31,6 +31,48 @@ libraries live in the devcontainer.
    Docker volume and survives container rebuilds.
 4. Check the toolchain: `cad doctor`.
 
+## Starting and rebuilding the container
+
+**From VS Code** (F1 / Ctrl+Shift+P):
+
+| Goal | Command |
+|---|---|
+| Start and connect | **Dev Containers: Reopen in Container** |
+| Rebuild after changing `.devcontainer/`, `pyproject.toml` or `uv.lock` | **Dev Containers: Rebuild Container** |
+| Rebuild from scratch (no Docker layer cache) | **Dev Containers: Rebuild Without Cache and Reopen in Container** |
+| Back to the host | **Dev Containers: Reopen Folder Locally** |
+
+**From a host terminal**, with `.devcontainer/container.sh`. It drives the same container
+as VS Code, so you can mix both ways:
+
+```bash
+./.devcontainer/container.sh up                  # start (builds the image the first time)
+./.devcontainer/container.sh rebuild             # rebuild the image, recreate the container
+./.devcontainer/container.sh rebuild --no-cache  # same, without the Docker layer cache
+./.devcontainer/container.sh open                # open VS Code attached to the container
+./.devcontainer/container.sh shell               # bash inside the container
+./.devcontainer/container.sh stop                # stop it
+./.devcontainer/container.sh status              # container state and its volumes
+./.devcontainer/container.sh reset-vscode-server # drop the cached VS Code server (if broken)
+```
+
+`up`, `rebuild` and `shell` need the devcontainer CLI. The easiest way to get it is
+**Dev Containers: Install devcontainer CLI** in VS Code. The script also finds that copy when
+it is not on `PATH`, and it falls back to `npx @devcontainers/cli` if Node is installed.
+
+**With plain Docker only** (no CLI): remove the container, then use **Reopen in Container**
+in VS Code, which builds a new one. The volumes are kept.
+
+```bash
+docker rm -f $(docker ps -aq --filter "label=devcontainer.local_folder=$PWD")  # run in the repo root
+```
+
+**What survives a rebuild:** three Docker volumes stay in place: the Claude login
+(`~/.claude`), the shell history, and the VS Code server with its extensions
+(`~/.vscode-server`). The VS Code server is downloaded only once, so later reconnects are
+fast. It is downloaded again only when VS Code on the host is updated, because the server
+must match the host's exact VS Code version.
+
 ## Safety rules for Claude
 
 Claude Code runs with hooks (`.claude/hooks/guard_bash.py`) that it cannot talk around.

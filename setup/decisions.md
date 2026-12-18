@@ -248,6 +248,8 @@ server's Node 20.18.2 loads the module; Node 26, npm and the Claude CLI start no
 now fails when the newest extension host log shows an activation error for a locked extension.
 Fallback if this stops working: the standalone `ocp_viewer` 1.4.0 (compatible with
 ocp-viewer-core 1.3.x) on port 3939, shown in VS Code's Simple Browser.
+Verified by the owner (2026-12-18): with the flag, the extension activates and the viewer shows
+the test part; all M1 checks passed.
 Consequences: `cadlib.preview` (M5) uses `ocp_vscode.show`. Drop the flag once the host runs
 VS Code with Node >= 20.19.
 
@@ -282,3 +284,25 @@ exists (M7), the three-cad-viewer pin lives in `cadlib.toolchain.NPM_PINS`. The 
 skipped when VS Code is not attached (e.g. CI). The CLI stays on argparse (D-007).
 Consequences: Hand edits of a pin, a vendored file or a docs folder make `cad doctor` fail (tested
 in `tests/test_toolchain.py` and manually).
+
+## D-019 Container helper script and cached VS Code server (2026-12-18)
+Context: The owner asked for a simple way to start and rebuild the container from a terminal, and
+for faster connects: after each rebuild, VS Code downloaded its server and every extension again.
+Decision:
+- `.devcontainer/container.sh` (host only) wraps the official devcontainer CLI (`up`,
+  `up --remove-existing-container [--build-no-cache]`, `exec`) and plain `docker` (stop, status,
+  volume cleanup). It finds the container through the `devcontainer.local_folder` label, which VS
+  Code sets too, so the script and "Reopen in Container" share one container. No
+  `docker-compose.yml`: plain compose would skip the devcontainer features (Node, Claude Code)
+  and duplicate `devcontainer.json`.
+- The VS Code server is not baked into the image. Each server build matches one VS Code commit
+  exactly, so a baked copy goes stale with every host VS Code update, and `devcontainer.json`
+  cannot read the host's VS Code commit. Instead `~/.vscode-server` is a named volume
+  (`vscode-server-${devcontainerId}`). The VS Code docs ("Avoiding extension reinstalls on container
+  rebuild") mount only `~/.vscode-server/extensions`; mounting the whole folder keeps the server
+  binaries too. The Dockerfile creates the mount point owned by `vscode`, so the new volume is
+  writable.
+Consequences: The first connect after this change still downloads the server once. After that,
+rebuilds reuse it until the host's VS Code version changes. If the cache ever breaks,
+`container.sh reset-vscode-server` removes that volume only. The script has not been run yet,
+because Bash is blocked on the host for Claude.

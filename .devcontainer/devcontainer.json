@@ -31,7 +31,10 @@
   "mounts": [
     // Claude login + settings survive container rebuilds (as in the Anthropic reference).
     "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume",
-    "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume"
+    "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
+    // VS Code server + extensions survive rebuilds: no re-download on every rebuild,
+    // only when the host's VS Code version changes (decisions D-019).
+    "source=vscode-server-${devcontainerId},target=/home/vscode/.vscode-server,type=volume"
   ],
   "forwardPorts": [8765, 5173],
   "portsAttributes": {
