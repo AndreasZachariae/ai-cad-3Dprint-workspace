@@ -36,3 +36,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.format]
+# Markdown is documentation, not code: never rewrite code blocks in the spec or notes (D-010).
+exclude = ["*.md"]

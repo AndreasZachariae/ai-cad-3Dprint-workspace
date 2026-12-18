@@ -118,3 +118,15 @@ Decision:
 - The container-only rule applies to normal use. For setup, the owner allowed one-time host
   actions: fetching the Anthropic script and generating `uv.lock` (D-004, D-005).
 Consequences: None beyond the entries referenced.
+
+## D-010 M0 completion fixes in the container (2026-12-18)
+Context: The M0 acceptance checks in the container found three problems in the scaffold:
+`tests/test_guard.py` used `str.format` on commands that contain `find -exec ... {}`, which raised
+`IndexError` (4 failing cases); one comment line was longer than 100 characters; and
+`ruff format --check .` failed, partly because ruff 0.17 also formats Python code blocks in Markdown
+(`setup/spec.md`).
+Decision: The tests substitute `{root}` with `str.replace`. `guard_bash.py` and the tests are
+formatted with `ruff format` (layout only, no logic change). `[tool.ruff.format]` excludes `*.md`,
+so the formatter never rewrites code blocks in the spec, notes or other documentation.
+Consequences: All 133 guard tests pass; `ruff check` and `ruff format --check` are clean.
+Code blocks in Markdown are not format-checked.

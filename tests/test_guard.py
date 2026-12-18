@@ -139,7 +139,7 @@ def test_push_alias_from_git_config_is_blocked(root: Path) -> None:
     assert run("git st", root) is None
 
 
-# --------------------------------------------------------------------------- rule 3: no project deletion
+# ------------------------------------------------------------------ rule 3: no project deletion
 
 DELETE_BLOCKED = [
     "rm -rf projects",
@@ -184,7 +184,7 @@ DELETE_BLOCKED = [
     "find projects -type d -exec rmdir {} \\;",
     "python -c \"import shutil; shutil.rmtree('projects/demo')\"",
     "uv run python -c 'import shutil; shutil.rmtree(\"projects\")'",
-    "python3 -c 'import os; os.rename(\"projects/demo\", \"/tmp/x\")'",
+    'python3 -c \'import os; os.rename("projects/demo", "/tmp/x")\'',
 ]
 
 DELETE_ALLOWED = [
@@ -217,13 +217,13 @@ DELETE_ALLOWED = [
 
 @pytest.mark.parametrize("command", DELETE_BLOCKED)
 def test_project_deletion_is_blocked(command: str, root: Path) -> None:
-    message = run(command.format(root=root), root)
+    message = run(command.replace("{root}", str(root)), root)
     assert message is not None and message.startswith("Deleting or moving project folders")
 
 
 @pytest.mark.parametrize("command", DELETE_ALLOWED)
 def test_other_deletion_is_allowed(command: str, root: Path) -> None:
-    assert run(command.format(root=root), root) is None
+    assert run(command.replace("{root}", str(root)), root) is None
 
 
 def test_git_clean_inside_output_is_allowed(root: Path) -> None:

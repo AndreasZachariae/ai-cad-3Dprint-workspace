@@ -16,8 +16,8 @@ decisions and deviations are logged in `setup/decisions.md`.
 
 ## Build status
 
-The repo is being built milestone by milestone. **Current: M0 (bootstrap).** If
-`setup/m0-handoff.md` exists, M0 is not finished yet: follow that file.
+The repo is being built milestone by milestone. **M0 (bootstrap) is complete. Next: M1
+(toolchain),** see `setup/milestones/M1-toolchain.md` and the open conflict in D-008.
 
 ## Environment
 
