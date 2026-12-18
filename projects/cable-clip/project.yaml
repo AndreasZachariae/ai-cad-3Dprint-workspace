@@ -23,7 +23,7 @@ print:
 #     evidence: ""
 requirements:
   - id: R1
-    text: Holds one 6 mm round cable; the channel is a sliding fit across the cable
+    text: Holds 6 mm round cables; each channel is a sliding fit across its cable
     kind: fit
     added: 2026-12-18
     source: user
@@ -32,7 +32,7 @@ requirements:
     status: open
     evidence: ""
   - id: R2
-    text: Mounted with one screw beside the cable
+    text: Mounted with one screw beside the cables
     kind: feature
     added: 2026-12-18
     source: user
@@ -65,4 +65,21 @@ requirements:
     status: met
     evidence: "print.material PLA; holding a cable is no structural load, so there is no
       analysis() case"
+  - id: R6
+    text: Holds two 6 mm cables side by side, each in its own channel
+    kind: feature
+    added: 2026-12-18
+    source: user
+    check: {type: dimension, value: "measure:channel_count", target_mm: 2, tol_mm: 0.01}
+    status: open
+    evidence: ""
+  - id: R7
+    text: The wall between neighbouring channels is at least the 1.2 mm minimum wall (it is one
+      arch wall thick)
+    kind: constraint
+    added: 2026-12-18
+    source: claude
+    check: {type: dimension, value: "measure:web_thickness", min_mm: 1.2}
+    status: open
+    evidence: ""
 params: {}               # overrides of model.py parameter defaults (web UI sliders)

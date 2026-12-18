@@ -2,6 +2,14 @@
 
 One entry per iteration (newest first).
 
+## iter 2 — 2026-12-18 — Two cables side by side, still one screw
+
+1 round · checks 10 ✔ 1 ⚠ 0 ✖ · requirements 7 met, 0 violated, 0 unverifiable, 4 proposed.
+Requests: `requests/2026-12-18T1946-hold-two-6-mm-cables-side-by-side-still.md` (done)
+
+- cable_count param (default 2); channels share one arch wall, pitch = channel width + arch wall = 8.4 mm
+- R1/R2 reworded for several cables; R6 (two channels, user) and R7 (web ≥ 1.2 mm, proposed) added; measures report the worst channel
+
 ## iter 1 — 2026-12-18 — Cable clip for a 6 mm cable, one M4 screw
 
 3 rounds · checks 8 ✔ 1 ⚠ 0 ✖ · requirements 5 met, 0 violated, 0 unverifiable, 3 proposed.

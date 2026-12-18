@@ -1,10 +1,11 @@
-"""Cable clip — screw-mounted clip that holds one 6 mm round cable against a wall. Units: mm.
+"""Cable clip — screw-mounted clip that holds 6 mm cables side by side on a wall. Units: mm.
 
-Design coordinates: the wall is the plane z = 0 and the clip sits on it (z ≥ 0). The cable
-runs along Y and lies on the wall at x = 0. The arch spans the cable; a short tab is on the
-−X side, and the flange with the single screw is on the +X side.
+Design coordinates: the wall is the plane z = 0 and the clip sits on it (z ≥ 0). The cables
+run along Y and lie on the wall; the first one at x = 0, the others at +X, one channel pitch
+apart. One arch spans each cable, and neighbouring arches share one arch wall. A short tab is
+on the −X side, and the flange with the single screw is on the +X side of the last cable.
 
-The channel is a sliding fit across the cable (R1) and 0.2 mm lower than the cable, so the
+Each channel is a sliding fit across its cable (R1) and 0.2 mm lower than the cable, so the
 arch presses the cable lightly against the wall (R3).
 """
 
@@ -19,6 +20,7 @@ from cadlib.params import Param, params_dataclass
 
 @params_dataclass
 class Params:
+    cable_count: int = Param(2, min=1, max=6, step=1, doc="Cables side by side")
     cable_diameter: float = Param(
         6.0, min=3.0, max=12.0, step=0.1, unit="mm", doc="Cable outer diameter"
     )
@@ -58,8 +60,12 @@ def _geometry(p: Params) -> dict[str, float]:
     r_in = channel_w / 2
     r_out = r_in + p.arch_wall
     zc = channel_h - r_in  # arch centre height above the wall
-    screw_x = r_out + p.head_gap + p.head_diameter / 2
+    pitch = channel_w + p.arch_wall  # neighbouring channels share one arch wall
+    last = (p.cable_count - 1) * pitch
+    screw_x = last + r_out + p.head_gap + p.head_diameter / 2
     return {
+        "pitch": pitch,
+        "centers": [i * pitch for i in range(p.cable_count)],
         "channel_w": channel_w,
         "channel_h": channel_h,
         "r_in": r_in,
@@ -84,32 +90,39 @@ def build(p: Params) -> dict[str, Part]:
     flange = Pos(g["x_min"], 0, 0) * Box(
         g["x_max"] - g["x_min"], w, p.flange_thickness, align=(Align.MIN, Align.CENTER, Align.MIN)
     )
-    arch = _stadium(2 * g["r_out"], g["zc"], w)
-    # The arch's half cylinder reaches below the wall plane when zc < r_out: trim it there.
-    wall_side = Box(
-        4 * g["r_out"], 2 * w, 4 * g["top"], align=(Align.CENTER, Align.CENTER, Align.MIN)
+    arches = [Pos(x, 0, 0) * _stadium(2 * g["r_out"], g["zc"], w) for x in g["centers"]]
+    # The arches' half cylinders reach below the wall plane when zc < r_out: trim them there.
+    span = g["x_max"] - g["x_min"]
+    wall_side = Pos(g["x_min"], 0, 0) * Box(
+        span, 2 * w, 4 * g["top"], align=(Align.MIN, Align.CENTER, Align.MIN)
     )
-    body = flange + (arch & wall_side)
-    channel = _stadium(g["channel_w"], g["zc"], w + 2, z0=-1.0)
-    clip = body - channel
+    clip = flange
+    for arch in arches:
+        clip += arch & wall_side
+    for x in g["centers"]:
+        clip -= Pos(x, 0, 0) * _stadium(g["channel_w"], g["zc"], w + 2, z0=-1.0)
     clip -= Pos(g["screw_x"], 0, p.flange_thickness) * hardware.clearance_hole(
         p.screw, depth=p.flange_thickness
     )
     return {"clip": clip}
 
 
-def _channel(clip: Part) -> dict:
-    """The channel's inner half cylinder: the inward cylinder whose axis runs along Y."""
-    return max(
-        (h for h in find_holes(clip) if abs(h["axis"][1]) > 0.99), key=lambda h: h["diameter_mm"]
-    )
+def _channels(clip: Part) -> list[dict]:
+    """The channels' inner half cylinders (inward cylinders along Y), sorted along X."""
+    found = [h for h in find_holes(clip) if abs(h["axis"][1]) > 0.99]
+    return sorted(found, key=lambda h: h["point"][0])
 
 
 def measures(p: Params, parts: dict[str, Part]) -> dict[str, float]:
+    """Channel width and height are the worst (largest) over all channels."""
     clip = parts["clip"]
-    channel = _channel(clip)
-    width = channel["diameter_mm"]
-    height = channel["point"][2] + width / 2
+    channels = _channels(clip)
+    width = max(c["diameter_mm"] for c in channels)
+    height = max(c["point"][2] + c["diameter_mm"] / 2 for c in channels)
+    webs = [
+        (b["point"][0] - b["diameter_mm"] / 2) - (a["point"][0] + a["diameter_mm"] / 2)
+        for a, b in zip(channels, channels[1:], strict=False)
+    ]
     screw = next(h for h in find_holes(clip) if abs(h["axis"][2]) > 0.99)
     # Outer face of the arch at flange height: section just above the flange.
     z = p.flange_thickness + 0.1
@@ -119,6 +132,8 @@ def measures(p: Params, parts: dict[str, Part]) -> dict[str, float]:
         "channel_width": width,
         "channel_height": height,
         "head_clearance": screw["point"][0] - p.head_diameter / 2 - arch_x,
+        "channel_count": len(channels),
+        "web_thickness": min(webs) if webs else p.arch_wall,
     }
 
 
@@ -147,12 +162,27 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
         ),
         dwg.Linear(
             "clip",
-            (0, -half, 0),
+            (g["centers"][-1], -half, 0),
             (g["screw_x"], -half, 0),
             axis="X",
             view="top",
             name="screw_offset",
             requirement="R4",
+        ),
+        *(
+            [
+                dwg.Linear(
+                    "clip",
+                    (0, half, 0),
+                    (g["pitch"], half, 0),
+                    axis="X",
+                    view="top",
+                    name="pitch",
+                    requirement="R6",
+                )
+            ]
+            if p.cable_count > 1
+            else []
         ),
     ]
 

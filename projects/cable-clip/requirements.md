@@ -17,3 +17,7 @@ Inputs:
   (labelled "cable 6 mm") against the wall; flat flanges on both sides, the right one longer
   with "1 screw". No scale reference besides the 6 mm label. (Synthetic sketch made for the
   M4 dry run, standing in for an owner photo.)
+
+## 2026-12-18 — request 2026-12-18T1946-hold-two-6-mm-cables-side-by-side-still.md
+
+> Make it hold two 6 mm cables side by side, still with one screw.
