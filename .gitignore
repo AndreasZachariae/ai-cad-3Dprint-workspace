@@ -28,6 +28,10 @@ htmlcov/
 node_modules/
 webapp/frontend/dist/
 
+# --- Devcontainer ---------------------------------------------------------------
+# Fetched at a pinned commit by fetch-firewall.sh; not redistributable (D-005).
+.devcontainer/init-firewall.sh
+
 # --- Claude Code ----------------------------------------------------------------
 .claude/settings.local.json
 

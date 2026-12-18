@@ -15,15 +15,16 @@ ARG USERNAME=vscode
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Headless OCP/VTK rendering (Mesa software GL, EGL, OSMesa, Xvfb), fonts,
-# git tooling, jq. The iptables/ipset/dnsutils/aggregate packages are only
-# needed by the optional, disabled firewall (.devcontainer/init-firewall.sh).
+# git tooling, jq, tzdata (TZ is set in devcontainer.json). The
+# iptables/ipset/dnsutils/aggregate packages are only needed by the optional,
+# disabled firewall (.devcontainer/fetch-firewall.sh).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libgl1 libgl1-mesa-dri libegl1 libglu1-mesa libosmesa6 \
         libx11-6 libxext6 libxrender1 libxi6 libxcursor1 libxft2 libxinerama1 libxkbcommon0 \
         libfontconfig1 libfreetype6 fonts-dejavu-core \
         xvfb xauth \
-        git git-lfs jq \
+        git git-lfs jq tzdata \
         iptables ipset iproute2 dnsutils aggregate \
     && rm -rf /var/lib/apt/lists/*
 

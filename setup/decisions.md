@@ -34,28 +34,35 @@ is the repo root (`"context": ".."`).
 Consequences: Dependency changes require an image rebuild to be cached. `uv sync` inside the
 container still works without a rebuild.
 
-## D-004 uv.lock is created in the container, not on the host (2026-12-18)
-Context: The M0 scaffold is written on the host, where nothing but file creation and `git` may run,
-so `uv lock` cannot run there.
-Decision: The scaffold commit has no `uv.lock`. `post-create.sh` runs `uv lock` when the file is
-missing (first container start), and the container session commits it in `M0: bootstrap complete`.
-The Dockerfile's dependency layer is skipped when `uv.lock` is absent.
-Consequences: The very first container build doesn't bake dependencies (slower first start). From
-the second build on, it does. The lock is the single source of truth from then on.
+## D-004 Initial uv.lock generated on the host via Docker (2026-12-18)
+Context: The M0 scaffold is written on the host. For setup, the owner allowed a one-time
+exception from the container-only rule for creating `uv.lock` and fetching the Anthropic script.
+`uv` is not installed on the host.
+Decision: `uv.lock` was generated with the pinned uv 0.14.0 binary (from `ghcr.io/astral-sh/uv:0.14.0`)
+run inside a throwaway `ghcr.io/astral-sh/uv:python3.12-bookworm` container (CPython 3.12.12),
+with nothing installed on the host. (That derived image still ships uv 0.9.30, so only its Python
+was used.) Result: 66 packages, including build123d 0.14.0, cadquery-ocp-novtk 8.0.1.1.0 and
+ocp-vscode 4.4.0. These are not exact pins yet; M1 pins them. `post-create.sh` still creates the
+lock if it is ever missing.
+Consequences: The first container build already bakes the dependencies into the image. The lock is
+the single source of truth from now on.
 
-## D-005 Firewall vendored but disabled (2026-12-18)
-Context: The owner opted out of the network firewall (spec §2, §11), but the script should be kept
-so it can be enabled later. The reference script lives in `anthropics/claude-code/.devcontainer/`.
-The latest commit touching it is `d945a61bc6346abce607252d5667df8a3bf0461a` (2026-06-30, "fix:
-remove statsig.anthropic.com from init-firewall.sh").
-Decision: Vendor `init-firewall.sh` from that SHA into `.devcontainer/`, with a provenance header,
-and add PyPI (`pypi.org`, `files.pythonhosted.org`) to its allowlist. Not run: no `runArgs` caps, no
-`postStartCommand`. Its packages (`iptables ipset iproute2 dnsutils aggregate`) are installed in the
-image, so enabling it is a `devcontainer.json` change plus a rebuild (instructions in a comment
-there). Because the host session could not download files, the script is added in the container
-session (see `setup/m0-handoff.md`).
-Consequences: No egress restriction by default. Before enabling it, extend the allowlist (e.g.
-GitHub raw content for the docs vendoring in M1, ghcr.io).
+## D-005 Firewall fetched at a pinned commit, not vendored, disabled (2026-12-18)
+Context: The owner opted out of the network firewall (spec §2, §11), but it should be easy to
+enable later. The reference script lives in `anthropics/claude-code/.devcontainer/`. The latest
+commit touching it is `d945a61bc6346abce607252d5667df8a3bf0461a` (2026-06-30). That repo is **not
+open-source licensed** (`LICENSE.md`: "© Anthropic PBC. All rights reserved", Commercial Terms),
+so copying the script into this public MIT repo would redistribute it without permission.
+Decision: Commit `.devcontainer/fetch-firewall.sh` instead. It downloads the script at the pinned
+commit, verifies its SHA-256 (`d6da27a1…27bae`), adds a provenance header, and extends the
+allowlist with `pypi.org` and `files.pythonhosted.org`. The output `.devcontainer/init-firewall.sh`
+is gitignored. The script is not run (no `runArgs` caps, no `postStartCommand`). Its packages
+(`iptables ipset iproute2 dnsutils aggregate`) are already installed in the image, so enabling it
+is a `devcontainer.json` change plus a rebuild (instructions in a comment there). The fetcher was
+tested on 2026-12-18: hash verified, patched script passes `bash -n`.
+Consequences: There is no egress restriction by default. If upstream changes the file, the pinned
+commit keeps working; bump `COMMIT` and `SHA256` deliberately. Before enabling, extend the
+allowlist if needed (e.g. GitHub raw content for the docs vendoring in M1, ghcr.io).
 
 ## D-006 Guard hook design (2026-12-18)
 Context: Spec §11 asks for hard rules enforced by a PreToolUse hook: container only, no push, no
@@ -100,3 +107,14 @@ forbids.
 Decision: Deferred to M1. M0 leaves both unpinned (build123d-mcp is not yet a dependency).
 Consequences: M1 must choose. Likely default: build123d 0.13.x + build123d-mcp 0.3.92, upgrading
 both together once a compatible stable build123d-mcp is released.
+
+## D-009 Owner confirmations after the M0 scaffold (2026-12-18)
+Context: Open questions from the M0 plan.
+Decision:
+- Timezone `Europe/Berlin` (container `TZ`, `tzdata` installed). This affects request and
+  changelog timestamps.
+- The guard's broader deletion scope (D-006) is confirmed.
+- License: MIT, copyright "2026 Andreas Zachariae" (spec §17 default) is confirmed.
+- The container-only rule applies to normal use. For setup, the owner allowed one-time host
+  actions: fetching the Anthropic script and generating `uv.lock` (D-004, D-005).
+Consequences: None beyond the entries referenced.
