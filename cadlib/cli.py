@@ -1,15 +1,39 @@
-"""`cad` command-line entry point.
+"""`cad` command-line entry point (spec §9).
 
-M1: `cad doctor` and `cad toolchain status|docs|skills|lock` (spec §7.3). The project
-commands (spec §9) arrive in M2; `cad toolchain upgrade` arrives in M8.
+Project commands take a slug (→ projects/<slug>) or a path to a project folder or a
+file inside it (e.g. `cad build examples/mounting-plate`, `cad build ${fileDirname}`).
+Every project command prints a short summary, or JSON with `--json`.
+
+Exit codes: 0 ok · 1 checks failed (error severity) · 2 build failed or bad usage.
+`cad preview` and `cad serve` arrive in M5/M6, `cad toolchain upgrade` in M8.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from typing import Any
 
 from cadlib import __version__
+
+EXIT_OK, EXIT_CHECKS, EXIT_FAILED = 0, 1, 2
+
+
+def _print_json(data: Any) -> None:
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def _exit_code(report: dict[str, Any]) -> int:
+    if report["build"]["status"] != "ok":
+        return EXIT_FAILED
+    return EXIT_OK if report["ok"] else EXIT_CHECKS
+
+
+def _project(arg: str):
+    from cadlib.project import resolve
+
+    return resolve(arg)
 
 
 def _toolchain(args: argparse.Namespace) -> int:
@@ -32,10 +56,202 @@ def _toolchain(args: argparse.Namespace) -> int:
     raise AssertionError(args.action)
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="cad", description="CAD workspace toolchain")
+def cmd_new(args: argparse.Namespace) -> int:
+    from cadlib.project import new_project
+
+    result = new_project(
+        args.slug,
+        name=args.name,
+        purpose=args.purpose or "",
+        material=args.material,
+        printer=args.printer,
+        from_inbox=args.from_inbox,
+    )
+    moved = [{"from": str(a), "to": str(b)} for a, b in result.moved]
+    if args.json:
+        _print_json({"slug": result.project.slug, "dir": str(result.project.dir), "moved": moved})
+        return EXIT_OK
+    print(f"Created {result.project.dir}")
+    for item in moved:
+        print(f"  moved {item['from']} → {item['to']}")
+    print(f"Next: edit model.py and project.yaml, then `cad build {result.project.slug}`.")
+    return EXIT_OK
+
+
+def cmd_build(args: argparse.Namespace) -> int:
+    from cadlib import build, params, report
+
+    project = _project(args.project)
+    overrides = params.parse_cli_overrides(args.param or [])
+    result = build.run_worker(
+        project, "build", overrides, render=not args.no_render, timeout=args.timeout
+    )
+    if args.json:
+        _print_json(result)
+    else:
+        print(report.summary_text(result))
+    return _exit_code(result)
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    from cadlib import build, report
+
+    project = _project(args.project)
+    result = build.run_worker(project, "check", timeout=args.timeout)
+    if args.json:
+        _print_json(result)
+    else:
+        print(report.summary_text(result))
+    return _exit_code(result)
+
+
+def cmd_render(args: argparse.Namespace) -> int:
+    from cadlib import build
+    from cadlib.pipeline import ALL_VIEWS
+
+    project = _project(args.project)
+    views = (
+        [v.strip() for v in args.views.split(",") if v.strip()] if args.views else list(ALL_VIEWS)
+    )
+    unknown = sorted(set(views) - set(ALL_VIEWS))
+    if unknown:
+        print(f"unknown view(s) {unknown}; choose from {list(ALL_VIEWS)}", file=sys.stderr)
+        return EXIT_FAILED
+    result = build.run_worker(project, "render", views=views, timeout=args.timeout)
+    renders = result.get("renders", [])
+    if args.json:
+        _print_json(
+            {
+                "ok": result["build"]["status"] == "ok",
+                "renders": renders,
+                "error": result["build"]["error"],
+            }
+        )
+    elif result["build"]["status"] != "ok":
+        from cadlib.report import error_block
+
+        print("\n".join(error_block(result["build"]["error"])))
+    else:
+        print("\n".join(f"{project.dir / r}" for r in renders))
+    return EXIT_OK if result["build"]["status"] == "ok" else EXIT_FAILED
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    from cadlib import build, report
+
+    project = _project(args.project)
+    data = build.read_report(project)
+    if data is None:
+        print(
+            f"no output/report.json in {project.dir}; run `cad build {project.slug}`",
+            file=sys.stderr,
+        )
+        return EXIT_FAILED
+    project.report_md.write_text(report.markdown(data), encoding="utf-8")
+    if args.json:
+        _print_json(data)
+    else:
+        print(report.summary_text(data))
+        print(f"  wrote {project.report_md}")
+    return _exit_code(data)
+
+
+def _list_entry(project) -> dict[str, Any]:
+    from cadlib import build
+    from cadlib.project import ProjectError
+
+    entry: dict[str, Any] = {"slug": project.slug, "dir": str(project.dir)}
+    try:
+        pf = project.load()
+        entry.update(name=pf.name, status=pf.status, material=pf.print.material)
+    except ProjectError as exc:
+        entry.update(name="?", status="invalid", error=str(exc))
+    data = build.read_report(project)
+    if data is None:
+        entry["build"] = "never"
+    else:
+        entry["build"] = (
+            "failed" if data["build"]["status"] != "ok" else ("ok" if data["ok"] else "errors")
+        )
+        entry["parts"] = [p["name"] for p in data.get("parts", [])]
+        entry["checks"] = data["summary"]["checks"]
+        entry["requirements"] = data["summary"]["requirements"]
+        entry["generated_at"] = data.get("generated_at")
+    return entry
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    from cadlib import config
+    from cadlib.project import list_projects
+
+    projects = list_projects()
+    if args.examples:
+        projects += list_projects(config.EXAMPLES_DIR)
+    entries = [_list_entry(p) for p in projects]
+    if args.json:
+        _print_json(entries)
+        return EXIT_OK
+    if not entries:
+        print("no projects yet; create one with `cad new <slug>`")
+        return EXIT_OK
+    rows = [("slug", "status", "build", "checks ✔/⚠/✖", "requirements met/viol/?", "name")]
+    for e in entries:
+        c, r = e.get("checks"), e.get("requirements")
+        rows.append(
+            (
+                e["slug"],
+                e["status"],
+                e["build"],
+                f"{c['passed']}/{c['warnings']}/{c['errors']}" if c else "–",
+                f"{r.get('met', 0)}/{r.get('violated', 0)}/"
+                f"{r.get('unverifiable', 0) + r.get('open', 0)}"
+                if r
+                else "–",
+                e["name"],
+            )
+        )
+    widths = [max(len(str(r[i])) for r in rows) for i in range(len(rows[0]))]
+    for r in rows:
+        print("  ".join(str(c).ljust(w) for c, w in zip(r, widths, strict=True)).rstrip())
+    return EXIT_OK
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="cad", description="Parametric CAD workspace for FDM printing"
+    )
     parser.add_argument("--version", action="version", version=f"cad (cadlib) {__version__}")
     sub = parser.add_subparsers(dest="command")
+
+    def project_cmd(name: str, help_text: str, timeout: bool = True) -> argparse.ArgumentParser:
+        p = sub.add_parser(name, help=help_text)
+        p.add_argument("project", help="slug, project folder, or a file inside it")
+        p.add_argument("--json", action="store_true", help="machine-readable output")
+        if timeout:
+            p.add_argument("--timeout", type=float, default=120.0, help="seconds (default 120)")
+        return p
+
+    new = sub.add_parser("new", help="scaffold projects/<slug>")
+    new.add_argument("slug")
+    new.add_argument("--name")
+    new.add_argument("--purpose")
+    new.add_argument("--material", help="PLA | PETG | ASA/ABS (config/materials.yaml)")
+    new.add_argument("--printer", default="auto", help="auto | a1-mini | x1c | h2s")
+    new.add_argument("--from-inbox", action="store_true", help="move inbox/ files into input/")
+    new.add_argument("--json", action="store_true")
+
+    b = project_cmd("build", "run model.py → exports, scene, renders, checks, report")
+    b.add_argument(
+        "--param", action="append", metavar="NAME=VALUE", help="override a parameter (repeatable)"
+    )
+    b.add_argument("--no-render", action="store_true", help="skip PNG renders")
+    project_cmd("check", "re-run checks on the existing output/ STEP files")
+    r = project_cmd("render", "PNG renders from the existing output/ STEP files")
+    r.add_argument("--views", help="comma list of iso,front,top,right,print,assembly (default all)")
+    project_cmd("report", "regenerate report.md from output/report.json", timeout=False)
+    lst = sub.add_parser("list", help="projects with status and check summary")
+    lst.add_argument("--examples", action="store_true", help="include examples/")
+    lst.add_argument("--json", action="store_true")
 
     doctor = sub.add_parser("doctor", help="verify the toolchain against toolchain.lock.json")
     doctor.add_argument("--quiet", action="store_true", help="print problems only")
@@ -46,7 +262,21 @@ def main(argv: list[str] | None = None) -> int:
     tool_sub.add_parser("docs", help="vendor offline docs for the installed versions (network)")
     tool_sub.add_parser("skills", help="install vendored skills and references (network)")
     tool_sub.add_parser("lock", help="record the current verified state in the lock file")
+    return parser
 
+
+COMMANDS = {
+    "new": cmd_new,
+    "build": cmd_build,
+    "check": cmd_check,
+    "render": cmd_render,
+    "report": cmd_report,
+    "list": cmd_list,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "doctor":
         from cadlib import toolchain
@@ -54,8 +284,21 @@ def main(argv: list[str] | None = None) -> int:
         return toolchain.doctor(quiet=args.quiet)
     if args.command == "toolchain":
         return _toolchain(args)
+    if args.command in COMMANDS:
+        from cadlib.hardware import HardwareError
+        from cadlib.params import ParamError
+        from cadlib.project import ProjectError
+
+        try:
+            return COMMANDS[args.command](args)
+        except (ProjectError, ParamError, HardwareError) as exc:
+            if getattr(args, "json", False):
+                _print_json({"error": str(exc)})
+            else:
+                print(f"error: {exc}", file=sys.stderr)
+            return EXIT_FAILED
     parser.print_help()
-    return 0
+    return EXIT_OK
 
 
 if __name__ == "__main__":

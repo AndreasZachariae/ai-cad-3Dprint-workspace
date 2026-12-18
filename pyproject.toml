@@ -17,6 +17,10 @@ dependencies = [
     "ocp-tessellate==3.7.0",
     # Off-screen PNG renderer for cadlib (VTK EGL, headless; decisions D-013).
     "pyvista==0.49.3",
+    # cadlib's own dependencies (not part of the CAD toolchain unit, so ranges; uv.lock pins).
+    # ruamel.yaml round-trips project.yaml and keeps the owner's comments (decisions D-020).
+    "pydantic>=2.11,<3",
+    "ruamel-yaml>=0.18,<0.20",
 ]
 
 [project.scripts]

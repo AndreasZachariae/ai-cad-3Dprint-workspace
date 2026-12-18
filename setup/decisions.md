@@ -306,3 +306,127 @@ Consequences: The first connect after this change still downloads the server onc
 rebuilds reuse it until the host's VS Code version changes. If the cache ever breaks,
 `container.sh reset-vscode-server` removes that volume only. The script has not been run yet,
 because Bash is blocked on the host for Claude.
+
+## D-020 cadlib dependencies and CLI (2026-12-18)
+Context: M2 needs YAML and validated models. D-007 left the CLI framework open.
+Decision: Two dependencies, as ranges (they are not part of the CAD toolchain unit; `uv.lock`
+pins them): `pydantic` (already in the venv through build123d-mcp, now explicit) and
+`ruamel.yaml`, chosen over PyYAML because it round-trips `project.yaml` with the owner's
+comments and key order (`Project.edit()`; the web UI needs this in M6). The CLI stays on
+argparse (as D-018). Project commands accept a slug or a path (folder or a file inside it), so
+`cad build examples/<slug>` and the VS Code task with `${fileDirname}` work. Exit codes:
+0 ok, 1 an error-severity check failed, 2 the build failed or bad usage. Tests point
+`$CAD_PROJECTS_DIR` / `$CAD_INBOX_DIR` at a temp folder.
+Consequences: `cad doctor` ignores range dependencies (it checks exact pins only), as before.
+
+## D-021 Printer volumes and material values verified (2026-12-18)
+Context: Spec §14 asks to VERIFY the printer volumes and to fill materials from the Bambu Lab
+TDS with sources. Read on 2026-12-18 from Bambu's CDN (`store.bblcdn.com`); the Bambu wiki and
+`public-cdn.bambulab.com` refused automated access.
+Decision:
+- Volumes as in the spec: A1 mini 180³ (spec sheet PDF), X1C 256³, H2S 340 × 320 × 340 (spec
+  sheet PDF; single nozzle, no footnote on the volume). The X1C sheet could not be opened; its
+  values come from search-index extracts of the official PDF (flagged in `printers.yaml`).
+  Bambu rates ABS/ASA "Not Recommended" on the A1 mini, which confirms the enclosure rule.
+- `printers.yaml` nests the printers under `printers:` and adds `selection_order` and `default`
+  (the spec's flat layout mixed printers and settings in one mapping).
+- Materials: PLA = PLA Basic TDS V3.0; **PETG = PETG HF V1.0** (the conservative choice:
+  34 MPa; PETG Basic V3.0 was reformulated and lists 51 MPa); **ASA/ABS = the ABS V3.0 values**
+  (lower than ASA V3.0). The TDS gives Z (across layers) values too; they are recorded, but
+  `cross_layer_factor` stays at the spec default 0.5 until M3 decides how to use them.
+  Older V2.0 sheets (on a Shopify CDN) list different values; V3.0 is used.
+Consequences: The owner should confirm which PETG they print (HF or Basic). M3 strength
+calculations use these values.
+
+## D-022 Hardware data from bd_warehouse, insert brand default (2026-12-18)
+Context: Spec §14.3: hardware from `cadlib.hardware` via bd_warehouse where possible; VERIFY the
+insert dimensions against the owner's brand.
+Decision: `cadlib.hardware` reads bd_warehouse 0.4.0's data tables (ISO 273 clearance holes,
+ISO 4032 nuts, ISO 4762 / ISO 10642 heads, heat-set inserts by brand) and builds simple
+cutters itself (cylinders, cones, hex prisms on the -Z axis from z = 0, with 0.5 mm overshoot);
+bd_warehouse's own `ClearanceHole`/`InsertHole` are builder-mode objects and model the threads.
+The CSV files are read directly: bd_warehouse's reader keys rows by size, so for the insert table
+(one row per brand and size) the last brand overwrote ruthex for M3 × 5.7 and M5 × 9.5. Checked
+against ruthex's table (via reseller copies; ruthex.de rate-limited): all hole diameters, lengths
+and wall thicknesses match except M2.5, where bd_warehouse lists 3.9 mm (the insert's tip
+diameter); ruthex specifies a 4.0 mm hole, so cadlib corrects that one value. Default brand
+ruthex, length "standard" (`print_rules.yaml: inserts`); CNC Kitchen is also available.
+Vertical clearance holes get `hole_compensation_mm` (0.15) added.
+Consequences: The owner should confirm the insert brand. Re-check `_INSERT_HOLE_FIXES` when
+bd_warehouse is upgraded.
+
+## D-023 Build pipeline in a worker subprocess (2026-12-18)
+Context: Spec §9.1: run `build()` with a timeout and capture errors with file, line, excerpt.
+Decision: `cadlib.build.run_worker` starts `python -m cadlib.worker <mode> <project>` (new
+session, killed with its process group on timeout, default 120 s) and reads the report from a
+marked stdout line; everything else goes to `output/build.log`. The worker runs
+`cadlib.pipeline.run` for one of three modes: `build` (execute model.py, everything),
+`check` (parts from `output/<part>.step`, checks and report only), `render` (PNGs only).
+Errors never escape the pipeline: each becomes `build.error` with `stage` (project, model,
+params, build, outputs, timeout, crash, cadlib), and `file`/`line` point at the deepest frame
+inside model.py, with a 5-line excerpt. A crash of a single check is recorded as a skipped check,
+not a failed build. `cad build` empties `output/` first, so no stale file survives a failed build.
+Determinism: STEP files get a fixed header timestamp, and `report.md` has no timestamps (they are
+in `report.json`), so rebuilding unchanged inputs gives byte-identical STEP, STL and report.md
+(verified). The worker writes no `__pycache__` into project folders.
+Deviation from spec §8.2: `cad build` does **not** write requirement `status`/`evidence` back to
+`project.yaml`. The computed status is in `report.json`/`report.md`; `project.yaml` keeps the
+declared status (set by the owner or Claude, e.g. `met` with a justification for a requirement
+without a machine check). Reason: the build stays a pure function of its inputs, and a build
+never races with the web UI or Claude editing `project.yaml`.
+Consequences: The web UI (M7) reads requirement status from `report.json`.
+
+## D-024 Requirement checks and `measures()` (2026-12-18)
+Context: Spec §9.2 lists requirement checks against bbox, hole diameters, distances (named params
+or geometry), clearance against references, and load.
+Decision: `check:` types `bbox`, `dimension`, `clearance`, `hole`, `ref_clearance`, `load`
+(a pydantic discriminated union; unknown types and keys are rejected). Values are referenced as
+`param:<name>` or `measure:<name>`. `measure:` values come from a new **optional** model.py
+function `measures(p, parts) -> dict[str, float]`, which should measure the geometry (not
+recompute the parameters). The spec's example `{type: clearance, target_mm: 16, clearance_mm:
+0.2}` gets a `value:` (the receiving feature); a second form compares `hole` with `shaft`, with
+`per_side` for radial gaps. `hole` finds inward cylinder faces and groups them by axis to count
+holes. `load` is `unverifiable` until `analysis()` results exist (M3). A requirement without a
+check keeps its declared status; `open` is shown as `unverifiable` with the reason, `archived`
+is skipped, `source: claude` is flagged as proposed.
+Consequences: `measures()` extends the spec §8.3 contract (documented in CLAUDE.md).
+
+## D-025 Print orientation and printer selection, M2 version (2026-12-18)
+Context: Spec §8.4 and M2 task 4: simple orientation and printer auto-selection; M3 refines it.
+Decision:
+- `face:+X` means the side whose outward normal is +X goes down; `as-modeled` = `face:-Z`;
+  `rot:[rx,ry,rz]` uses build123d `Rotation`. Print orientation is centred on the XY origin
+  (bed centre) on z = 0.
+- `auto` scores the six face-down candidates in this order: fits a printer that supports the
+  material; least overhang area beyond the limit (a face at exactly the limit, e.g. a 45°
+  chamfer, is allowed: 0.1° tolerance); smallest printer; largest bed contact (within 10 % counts
+  as equal, so a first-layer chamfer does not flip a part); lowest height; as-modeled first.
+- Printer fit: the part in print orientation plus `margin_mm` per side in X and Y, a 90° turn on
+  the bed allowed; Z has no margin. `auto` takes the first printer in `selection_order` that
+  fits and supports the material; ASA/ABS never selects the A1 mini.
+- Overhang angle is measured from vertical; triangles lying on the bed are excluded. Faces with
+  at least half their area overhanging form the scene's highlight group.
+Consequences: Tall thin parts lie down (larger bed contact). Stability, support volume and load
+direction vs. layers come in M3.
+
+## D-026 Outputs: renders, scene, checks (2026-12-18)
+Context: Spec §8.1, §9.1, §9.2.
+Decision:
+- Renders (pyvista, orthographic, camera fitted to the part): `<part>_{iso,front,top,right}.png`
+  in design orientation, `assembly_iso.png` with ghosted references, and an extra
+  `<part>_print.png`, a two-panel image (on the bed from above; from below with overhangs in
+  red), because down-facing overhangs are invisible from above.
+- `viewer/scene.json`: the ocp_tessellate tree `/Group/design/...` (parts, `refs` ghosted) and
+  `/Group/print/<part>/{<part>,overhangs,bed,volume}`, print groups side by side along X.
+- Checks: wall thickness = inward ray casting from 1500 area-weighted surface samples (numpy
+  Möller-Trumbore, no extra dependency), flagged when ≥ 0.5 % of the samples are below
+  `min_wall_mm`; small features = full-ish cylinders (pins, holes ≥ half a circle) below
+  `min_feature_mm` plus thin regions (small concave corner rounds are ignored); first-layer
+  chamfer (info) reports the bed outline and openings separately.
+- Mass = solid volume × density (an upper bound; infill not modelled).
+- Golden examples live in `examples/<slug>/` with `expected.json` (bbox, print size, volume,
+  orientation, printer, measures, requirement statuses, check counts; hand-checked values in
+  `hand_check`). Their `report.md` is committed like a project's. `tests/test_build.py` builds
+  copies in a temp folder.
+Consequences: `cad build` takes about 3 s for the examples (1.5 s of it is importing build123d
+in the worker).

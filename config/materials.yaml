@@ -1,0 +1,67 @@
+# Materials for `print.material` (spec §14.2). Every number carries its source.
+# TDS values: Bambu Lab Technical Data Sheets V3.0 (PETG HF: V1.0), read 2026-12-18
+# (decisions D-021). Strength tests: ISO 527 (tensile), ISO 178 (bending), ISO 1183 (density).
+# X-Y = in the layer plane, Z = across layers. Mean values; the TDS also lists ± scatter.
+#
+# derating_factor and cross_layer_factor are cadlib defaults (spec §14.2), not TDS values:
+# allowable stress = TDS strength x derating [x cross_layer_factor if stressed across layers].
+# The owner tunes them after test prints.
+
+default: PLA
+
+materials:
+  PLA:
+    name: Bambu PLA Basic
+    tds_url: &pla https://store.bblcdn.com/s1/default/58b85d0f3db94878854a28fdb8a0006e/Bambu_PLA_Basic_Technical_Data_Sheet.pdf
+    density_g_cm3: {value: 1.24, source: *pla}
+    tensile_strength_xy_mpa: {value: 35, source: *pla, note: "±4"}
+    tensile_strength_z_mpa: {value: 31, source: *pla, note: "±3"}
+    youngs_modulus_xy_mpa: {value: 2580, source: *pla, note: "±220"}
+    flexural_strength_mpa: {value: 76, source: *pla, note: "X-Y; Z: 59"}
+    flexural_modulus_mpa: {value: 2750, source: *pla, note: "X-Y; Z: 2370"}
+    heat_deflection_c: {value: 54, source: *pla, note: "ISO 75 at 1.8 MPa"}
+    derating_factor: {value: 0.5, source: "spec §14.2 default"}
+    cross_layer_factor: {value: 0.5, source: "spec §14.2 default"}
+    max_overhang_deg: {value: 45, source: "config/print_rules.yaml default"}
+    structural_walls: 4
+    structural_infill_percent: 40
+    enclosure_required: false
+
+  PETG:
+    # Conservative choice: PETG HF. PETG Basic V3.0 (reformulated) lists higher values:
+    # tensile 51 MPa X-Y, modulus 2780 MPa, density 1.25 g/cm³ (decisions D-021).
+    name: Bambu PETG HF
+    tds_url: &petg https://store.bblcdn.com/ce12d65176a94f1086e6aefa238e62e2.pdf
+    density_g_cm3: {value: 1.28, source: *petg}
+    tensile_strength_xy_mpa: {value: 34, source: *petg, note: "±4"}
+    tensile_strength_z_mpa: {value: 23, source: *petg, note: "±4"}
+    youngs_modulus_xy_mpa: {value: 1810, source: *petg, note: "±190"}
+    flexural_strength_mpa: {value: 64, source: *petg, note: "X-Y; Z: 48"}
+    flexural_modulus_mpa: {value: 2050, source: *petg, note: "X-Y; Z: 1810"}
+    heat_deflection_c: {value: 62, source: *petg, note: "ISO 75 at 1.8 MPa"}
+    derating_factor: {value: 0.5, source: "spec §14.2 default"}
+    cross_layer_factor: {value: 0.5, source: "spec §14.2 default"}
+    max_overhang_deg: {value: 45, source: "config/print_rules.yaml default"}
+    structural_walls: 4
+    structural_infill_percent: 40
+    enclosure_required: false
+
+  ASA/ABS:
+    # One entry for both: the lower (ABS) strength values, same density (1.05 both).
+    # ASA V3.0 for comparison: tensile 37 / 31 MPa, modulus 2450 MPa, HDT 92 °C.
+    name: Bambu ABS (conservative for ASA/ABS)
+    tds_url: &abs https://store.bblcdn.com/s7/default/23b4cf2b83d5470bb96d19970b5f3ae8/Bambu_ABS_Technical_Data_Sheet_V3.pdf
+    density_g_cm3: {value: 1.05, source: *abs}
+    tensile_strength_xy_mpa: {value: 33, source: *abs, note: "±3"}
+    tensile_strength_z_mpa: {value: 28, source: *abs, note: "±2"}
+    youngs_modulus_xy_mpa: {value: 2200, source: *abs, note: "±190"}
+    flexural_strength_mpa: {value: 62, source: *abs, note: "X-Y; Z: 39"}
+    flexural_modulus_mpa: {value: 1880, source: *abs, note: "X-Y; Z: 1590"}
+    heat_deflection_c: {value: 84, source: *abs, note: "ISO 75 at 1.8 MPa"}
+    derating_factor: {value: 0.5, source: "spec §14.2 default"}
+    cross_layer_factor: {value: 0.5, source: "spec §14.2 default"}
+    max_overhang_deg: {value: 45, source: "config/print_rules.yaml default"}
+    structural_walls: 4
+    structural_infill_percent: 40
+    # TDS chamber temperature 45-60 °C; Bambu rates ABS/ASA "Not Recommended" on the A1 mini.
+    enclosure_required: true

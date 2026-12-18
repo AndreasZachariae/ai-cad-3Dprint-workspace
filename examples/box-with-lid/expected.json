@@ -1,0 +1,62 @@
+{
+  "_comment": "Expected results of `cad build` (spec §15). Regenerate only after checking the change by hand.",
+  "hand_check": "Hand check box: outer (2400 - 16*(4-pi))*30 = 71588 - inner (2016 - 4*(4-pi))*28 = 56352 - chamfer ≈ 15 → ≈ 15221 mm³. Fit: 56 - 55.6 = 0.4 → 0.2 per side.",
+  "tolerance": {
+    "volume_rel": 0.001,
+    "bbox_mm": 0.01
+  },
+  "parts": {
+    "box": {
+      "bbox_size": [
+        60.0,
+        40.0,
+        30.0
+      ],
+      "volume_mm3": 15220.7,
+      "print_size_mm": [
+        60.0,
+        40.0,
+        30.0
+      ],
+      "orientation": "face:-Z",
+      "printer": "a1-mini"
+    },
+    "lid": {
+      "bbox_size": [
+        60.0,
+        40.0,
+        6.0
+      ],
+      "volume_mm3": 5872.6,
+      "print_size_mm": [
+        60.0,
+        40.0,
+        6.0
+      ],
+      "orientation": "face:+Z",
+      "printer": "a1-mini"
+    }
+  },
+  "assembly_bbox_size": [
+    60.0,
+    40.0,
+    32.0
+  ],
+  "measures": {
+    "box_inner_x": 56.0,
+    "box_inner_y": 36.0,
+    "lid_lip_x": 55.6,
+    "lid_lip_y": 35.6,
+    "clear_height": 24.0
+  },
+  "requirements": {
+    "R1": "met",
+    "R2": "met",
+    "R3": "met",
+    "R4": "met"
+  },
+  "checks": {
+    "errors": 0,
+    "warnings": 0
+  }
+}

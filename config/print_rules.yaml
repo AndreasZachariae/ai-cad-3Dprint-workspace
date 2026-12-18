@@ -1,0 +1,36 @@
+# FDM design rules for a 0.4 mm nozzle (spec §14.3). Owner-editable: tune after test prints.
+# Read by cadlib (checks, hardware) and by model.py via `cadlib.config.print_rules()`.
+
+min_wall_mm: 1.2            # 3 perimeters at 0.4 mm
+min_feature_mm: 0.8         # 2 x nozzle; smaller pins, holes and fins are flagged
+max_overhang_deg: 45        # from vertical; a material may set its own limit (materials.yaml)
+max_bridge_mm: 15           # longest unsupported bridge
+
+# Gap between mating parts, per side.
+clearance_mm:
+  press: 0.075              # range 0.05-0.1
+  sliding: 0.2
+  loose: 0.35               # range 0.3-0.4
+
+# Small vertical holes print undersized; cadlib.hardware adds this to the hole diameter.
+hole_compensation_mm: 0.15  # range 0.1-0.2
+
+# Chamfer on edges touching the bed, against elephant's foot.
+first_layer_chamfer_mm: 0.4
+
+export:
+  stl_tolerance_mm: 0.01            # linear deflection of the STL mesh
+  stl_angular_tolerance_deg: 5      # angular deflection of the STL mesh
+
+# Mesh-based checks (overhangs, wall thickness). They are estimates, reported as such.
+analysis:
+  mesh_tolerance_mm: 0.05
+  mesh_angular_tolerance_deg: 10
+  wall_samples: 1500        # surface points ray-cast for the wall thickness estimate
+  bed_tolerance_mm: 0.01    # faces within this height of z = 0 rest on the bed
+
+# Heat-set inserts (cadlib.hardware). Dimensions come from bd_warehouse's insert table.
+inserts:
+  brand: ruthex             # ruthex | CNCKitchen   (VERIFY: the brand the owner uses)
+  length: standard          # standard | short
+  extra_depth_mm: 1.0       # pocket deeper than the insert, room for displaced plastic

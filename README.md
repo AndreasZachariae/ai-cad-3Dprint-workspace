@@ -8,7 +8,7 @@ parametric build123d script and runs a build → render → measure → check �
 until the requirements are met. The outputs are print-ready STL, editable STEP, a
 technical drawing (SVG) and a report.
 
-> **Status:** under construction (milestone M0). See `setup/spec.md` for the full design.
+> **Status:** under construction (milestone M2). See `setup/spec.md` for the full design.
 
 ## Host requirements
 
@@ -72,6 +72,30 @@ docker rm -f $(docker ps -aq --filter "label=devcontainer.local_folder=$PWD")  #
 (`~/.vscode-server`). The VS Code server is downloaded only once, so later reconnects are
 fast. It is downloaded again only when VS Code on the host is updated, because the server
 must match the host's exact VS Code version.
+
+## Working with projects
+
+Every project lives in `projects/<slug>/` (spec §8): `project.yaml` (metadata, print
+settings, requirements), `model.py` (the parametric build123d script), `requirements.md`,
+`changelog.md`, `input/` (photos and reference files, not in git) and `output/`
+(generated, not in git).
+
+```bash
+cad new shelf-bracket --purpose "Holds a 16 mm shelf board" --material PETG
+cad new cable-clip --from-inbox      # moves the files in inbox/ into input/
+cad build shelf-bracket              # model.py → STEP, STL, renders, viewer scene, checks, report
+cad build shelf-bracket --param wall_thickness=5
+cad check shelf-bracket              # checks only, on the existing output/ files
+cad render shelf-bracket --views iso,print
+cad report shelf-bracket             # rewrite report.md from output/report.json
+cad list                             # all projects with their last build result
+```
+
+A project argument can also be a path, e.g. `cad build examples/mounting-plate`.
+Add `--json` for machine-readable output. Exit codes: 0 ok, 1 checks failed, 2 build failed.
+
+Printers, materials and print rules are in `config/` and can be edited. Material values come
+from the Bambu Lab data sheets (each value has its source).
 
 ## Safety rules for Claude
 

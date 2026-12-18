@@ -1,0 +1,52 @@
+# Golden example (spec §15): expected results in expected.json, checked by tests.
+schema_version: 1
+name: Box with lid
+slug: box-with-lid
+created: 2026-12-18
+status: done
+purpose: >-
+  Small storage box for screws and inserts, with a lid that sits on an inner lip
+  and slides on and off easily.
+print:
+  printer: auto
+  material: PETG
+  nozzle_mm: 0.4
+  orientation:
+    box: auto
+    lid: auto
+requirements:
+  - id: R1
+    text: The lid slides on and off easily (sliding fit, 0.2 mm per side)
+    kind: fit
+    added: 2026-12-18
+    source: user
+    check: {type: clearance, hole: "measure:box_inner_x", shaft: "measure:lid_lip_x",
+            clearance_mm: 0.2, per_side: true, tol_mm: 0.02}
+    status: open
+    evidence: ""
+  - id: R2
+    text: Same fit across the short side
+    kind: fit
+    added: 2026-12-18
+    source: claude
+    check: {type: clearance, hole: "measure:box_inner_y", shaft: "measure:lid_lip_y",
+            clearance_mm: 0.2, per_side: true, tol_mm: 0.02}
+    status: open
+    evidence: ""
+  - id: R3
+    text: At least 22 mm usable height inside with the lid on
+    kind: dimension
+    added: 2026-12-18
+    source: user
+    check: {type: dimension, value: "measure:clear_height", min_mm: 22.0}
+    status: open
+    evidence: ""
+  - id: R4
+    text: Closed box at most 60 x 40 x 35 mm
+    kind: constraint
+    added: 2026-12-18
+    source: user
+    check: {type: bbox, max_mm: [60, 40, 35]}
+    status: open
+    evidence: ""
+params: {}

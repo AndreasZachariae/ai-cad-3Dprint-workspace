@@ -16,8 +16,21 @@ decisions and deviations are logged in `setup/decisions.md`.
 
 ## Build status
 
-The repo is being built milestone by milestone. M0 (bootstrap) is complete. **M1 (toolchain)
-is implemented and waits for the owner's review** (decisions D-011 to D-018). Next: M2.
+The repo is being built milestone by milestone. M0 (bootstrap) and M1 (toolchain, decisions
+D-011 to D-019) are complete and reviewed. **M2 (cadlib core and CLI) is implemented and waits
+for the owner's review** (decisions D-020 to D-026). Next: M3.
+
+## Projects and the `cad` CLI (M2)
+
+- `cad new <slug> [--from-inbox]` scaffolds `projects/<slug>/`; `cad build <slug> [--param k=v]`
+  runs `model.py` in a subprocess and writes `output/` (STEP, STL, scene, renders, report.json)
+  and `report.md`; `cad check | render | report | list`. Add `--json` for machine output.
+  Exit codes: 0 ok, 1 checks failed, 2 build failed.
+- `model.py` contract: `@params_dataclass class Params`, `build(p) -> dict[str, Part]` in
+  design orientation, optional `measures(p, parts) -> dict[str, float]` for requirement checks.
+- Use `cadlib.hardware` for screw holes, nut traps and insert pockets, and
+  `cadlib.config.print_rules()` for clearances, walls and chamfers.
+- Golden examples: `examples/mounting-plate`, `examples/box-with-lid` (`expected.json`).
 
 ## Toolchain (M1)
 

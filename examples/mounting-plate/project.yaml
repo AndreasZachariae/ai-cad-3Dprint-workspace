@@ -1,0 +1,63 @@
+# Golden example (spec §15): expected results in expected.json, checked by tests.
+schema_version: 1
+name: Mounting plate
+slug: mounting-plate
+created: 2026-12-18
+status: done
+purpose: >-
+  Flat plate that mounts a small device on a wall with four M4 screws in an
+  existing 64 x 34 mm hole pattern.
+print:
+  printer: auto
+  material: PLA
+  nozzle_mm: 0.4
+  orientation: {}
+requirements:
+  - id: R1
+    text: Four clearance holes for M4 screws
+    kind: feature
+    added: 2026-12-18
+    source: user
+    check: {type: hole, part: plate, diameter_mm: 4.65, count: 4, tol_mm: 0.01}
+    status: open
+    evidence: ""
+  - id: R2
+    text: Hole spacing 64 mm along the long side (existing wall pattern)
+    kind: dimension
+    added: 2026-12-18
+    source: user
+    check: {type: dimension, value: "measure:hole_spacing_x", target_mm: 64.0, tol_mm: 0.05}
+    status: open
+    evidence: ""
+  - id: R3
+    text: Hole spacing 34 mm along the short side
+    kind: dimension
+    added: 2026-12-18
+    source: user
+    check: {type: dimension, value: "measure:hole_spacing_y", target_mm: 34.0, tol_mm: 0.05}
+    status: open
+    evidence: ""
+  - id: R4
+    text: The plate must not be larger than 80 x 50 mm
+    kind: constraint
+    added: 2026-12-18
+    source: user
+    check: {type: bbox, part: plate, max_mm: [80, 50, null]}
+    status: open
+    evidence: ""
+  - id: R5
+    text: Plate at least 4 mm thick so it does not flex
+    kind: dimension
+    added: 2026-12-18
+    source: claude
+    check: {type: dimension, value: "param:thickness", min_mm: 4.0}
+    status: open
+    evidence: ""
+  - id: R6
+    text: Looks clean from the front
+    kind: note
+    added: 2026-12-18
+    source: user
+    status: met
+    evidence: "Top face is flat and unbroken except for the holes (iso render)."
+params: {}

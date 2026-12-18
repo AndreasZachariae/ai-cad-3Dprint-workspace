@@ -1,0 +1,33 @@
+# Printers for `print.printer` (spec §14.1). Volumes verified 2026-12-18 (decisions D-021).
+# `printer: auto` takes the first printer in selection_order that fits the part in print
+# orientation (margin_mm free per side in X and Y) and supports the material.
+
+printers:
+  a1-mini:
+    name: Bambu Lab A1 mini
+    volume_mm: [180, 180, 180]
+    enclosed: false
+    bed_max_c: 80
+    # Bambu rates ABS/ASA "Not Recommended" on the open-frame A1 mini.
+    materials: [PLA, PETG]
+    source: https://store.bblcdn.com/6cddc28fcb5a4a34975cfc7a23c83491.pdf
+  x1c:
+    name: Bambu Lab X1 Carbon
+    volume_mm: [256, 256, 256]
+    enclosed: true
+    bed_max_c: 110            # 110 °C at 220 V, 120 °C at 110 V
+    materials: [PLA, PETG, ASA/ABS]
+    # The spec PDF refused automated download; values from the search index of this page.
+    source: https://public-cdn.bambulab.com/store/bambulab-X1-carbon-tech-specs.pdf
+  h2s:
+    name: Bambu Lab H2S
+    volume_mm: [340, 320, 340]  # W x D x H, single nozzle, no footnote on the volume
+    enclosed: true
+    bed_max_c: 120
+    materials: [PLA, PETG, ASA/ABS]
+    source: https://store.bblcdn.com/s7/default/3f91ec86de1a4ce28fe8fb660b95cd3e/h2s.pdf
+
+selection_order: [a1-mini, x1c, h2s]
+default: a1-mini
+margin_mm: 5
+nozzle_mm: 0.4

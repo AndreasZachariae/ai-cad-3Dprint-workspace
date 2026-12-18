@@ -1,0 +1,23 @@
+"""$name — $purpose_line. Units: mm."""
+
+from build123d import *  # noqa: F403
+from cadlib.params import Param, params_dataclass
+
+
+@params_dataclass
+class Params:
+    length: float = Param(40.0, min=5.0, max=150.0, step=1.0, unit="mm", doc="Placeholder length")
+    width: float = Param(20.0, min=5.0, max=150.0, step=1.0, unit="mm", doc="Placeholder width")
+    height: float = Param(10.0, min=1.0, max=150.0, step=1.0, unit="mm", doc="Placeholder height")
+
+
+def build(p: Params) -> dict[str, Part]:  # noqa: F405
+    """Return named parts, positioned as assembled (design coordinates)."""
+    body = Box(p.length, p.width, p.height, align=(Align.CENTER, Align.CENTER, Align.MIN))  # noqa: F405
+    return {"body": body}
+
+
+if __name__ == "__main__":  # VS Code "Run" → OCP CAD Viewer preview
+    from cadlib.preview import show_project
+
+    show_project(__file__)

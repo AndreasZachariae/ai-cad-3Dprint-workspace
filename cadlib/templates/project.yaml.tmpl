@@ -1,0 +1,24 @@
+# Project metadata, print settings and structured requirements (spec §8.2).
+# Edited by the owner, Claude and the web UI. Validated by `cad build`.
+schema_version: 1
+name: $name_yaml
+slug: $slug
+created: $date
+status: draft            # draft | in-progress | done | archived
+purpose: $purpose_yaml
+print:
+  printer: $printer          # auto | a1-mini | x1c | h2s   (config/printers.yaml)
+  material: $material        # PLA | PETG | ASA/ABS        (config/materials.yaml)
+  nozzle_mm: 0.4
+  orientation: {}        # per part: auto | as-modeled | face:-Z | rot:[rx,ry,rz]
+# Requirement example:
+#   - id: R1
+#     text: Shelf board 16 mm thick must slide in with light friction
+#     kind: fit            # dimension | fit | load | feature | constraint | note
+#     added: 2026-12-18
+#     source: user         # user | claude (proposed, needs the owner's confirmation)
+#     check: {type: clearance, value: "param:slot_width", target_mm: 16.0, clearance_mm: 0.2}
+#     status: open         # open | met | violated | unverifiable | archived
+#     evidence: ""
+requirements: []
+params: {}               # overrides of model.py parameter defaults (web UI sliders)

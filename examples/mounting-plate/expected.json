@@ -1,0 +1,46 @@
+{
+  "_comment": "Expected results of `cad build` (spec §15). Regenerate only after checking the change by hand.",
+  "hand_check": "Hand check: 80*50*5 = 20000 mm³ - 4 corners (25 - pi*25/4)*5 = 107.3 - 4 holes pi*2.325²*5 = 339.6 - 0.4 mm chamfer ≈ 20 → ≈ 19533 mm³.",
+  "tolerance": {
+    "volume_rel": 0.001,
+    "bbox_mm": 0.01
+  },
+  "parts": {
+    "plate": {
+      "bbox_size": [
+        80.0,
+        50.0,
+        5.0
+      ],
+      "volume_mm3": 19533.0,
+      "print_size_mm": [
+        80.0,
+        50.0,
+        5.0
+      ],
+      "orientation": "face:-Z",
+      "printer": "a1-mini"
+    }
+  },
+  "assembly_bbox_size": [
+    80.0,
+    50.0,
+    5.0
+  ],
+  "measures": {
+    "hole_spacing_x": 64.0,
+    "hole_spacing_y": 34.0
+  },
+  "requirements": {
+    "R1": "met",
+    "R2": "met",
+    "R3": "met",
+    "R4": "met",
+    "R5": "met",
+    "R6": "met"
+  },
+  "checks": {
+    "errors": 0,
+    "warnings": 0
+  }
+}
