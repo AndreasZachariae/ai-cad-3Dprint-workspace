@@ -17,7 +17,9 @@
     "TZ": "Europe/Berlin",
     "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
     "UV_PROJECT_ENVIRONMENT": "/opt/venv",
-    "VIRTUAL_ENV": "/opt/venv"
+    "VIRTUAL_ENV": "/opt/venv",
+    // Headless VTK rendering via EGL (Mesa) without an X display (D-013).
+    "VTK_DEFAULT_OPENGL_WINDOW": "vtkEGLRenderWindow"
   },
   "remoteEnv": {
     "PATH": "/opt/venv/bin:${containerEnv:PATH}"
@@ -42,14 +44,14 @@
   // and rebuild the container.
   "customizations": {
     "vscode": {
-      // Versions are pinned in M1 (OCP CAD Viewer must match ocp_vscode).
+      // OCP CAD Viewer must match ocp_vscode / ocp-viewer-core (toolchain.lock.json, D-011).
       "extensions": [
         "ms-python.python",
         "ms-python.vscode-pylance",
         "charliermarsh.ruff",
         "redhat.vscode-yaml",
         "anthropic.claude-code",
-        "bernhard-42.ocp-cad-viewer"
+        "bernhard-42.ocp-cad-viewer@4.4.0"
       ],
       "settings": {
         "python.defaultInterpreterPath": "/opt/venv/bin/python",

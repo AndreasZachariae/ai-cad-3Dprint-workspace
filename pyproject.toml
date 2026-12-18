@@ -5,10 +5,18 @@ description = "Parametric build123d CAD workflow for FDM 3D printing (ai-cad-3Dp
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12,<3.13"
-# Exact pins and the rest of the CAD toolchain come in M1 (spec §7).
+# CAD toolchain: exact pins, locked together (spec §7, decisions D-011).
+# Change them only via `cad toolchain upgrade` (M8) or on the owner's request;
+# toolchain/toolchain.lock.json and `cad doctor` must agree with these pins.
 dependencies = [
-    "build123d",
-    "ocp_vscode",
+    "build123d==0.13.0",
+    "build123d-mcp==0.3.92",
+    "bd_warehouse==0.4.0",
+    "ocp_vscode==4.4.0",
+    "ocp-viewer-core==1.3.0",
+    "ocp-tessellate==3.7.0",
+    # Off-screen PNG renderer for cadlib (VTK EGL, headless; decisions D-013).
+    "pyvista==0.49.3",
 ]
 
 [project.scripts]
@@ -33,6 +41,8 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Vendored upstream docs/examples are not this repo's code (decisions D-017).
+extend-exclude = ["toolchain/docs", "toolchain/third_party"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

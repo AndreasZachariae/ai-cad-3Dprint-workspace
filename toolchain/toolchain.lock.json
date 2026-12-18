@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "updated": "2026-12-18",
+  "python": {
+    "bd-warehouse": "0.4.0",
+    "build123d": "0.13.0",
+    "build123d-mcp": "0.3.92",
+    "ocp-tessellate": "3.7.0",
+    "ocp-viewer-core": "1.3.0",
+    "ocp-vscode": "4.4.0",
+    "pyvista": "0.49.3"
+  },
+  "python_transitive": {
+    "cadquery-ocp-novtk": "8.0.1.1.0",
+    "vtk": "9.7.2"
+  },
+  "npm": {
+    "three-cad-viewer": "5.2.2"
+  },
+  "vscode_extensions": {
+    "bernhard-42.ocp-cad-viewer": "4.4.0"
+  },
+  "mcp": {
+    "server": "build123d-mcp",
+    "version": "0.3.92",
+    "build123d": "0.13.0"
+  },
+  "renderer": {
+    "package": "pyvista",
+    "window": "vtkEGLRenderWindow",
+    "decision": "D-013"
+  },
+  "vendored": {
+    ".claude/skills/b123d-edit/SKILL.md": "24fda90a35eff74d2c91135e29973f8f35c00abd827f69bf5b0173060f2e9b58",
+    ".claude/skills/b123d-modeling/SKILL.md": "73785b116ffea536c891a846b9d782b54f1f16cfe37622e9340d802d64d788fc",
+    ".claude/skills/b123d-repair/SKILL.md": "0b576b8a7e848680aa74e55a877390786a8cfa1fdaa71d243d0061d7a1b87b88",
+    "toolchain/third_party/build123d-mcp/LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+    "toolchain/third_party/build123d-mcp/PROVENANCE.md": "edfa84730e98ee4d4524f2c634d748cafa66e73c0886d0135bbccf22824b2be2",
+    "toolchain/third_party/text-to-cad/LICENSE": "c11168234f932c4a39bb640571079e73b178b4459682a5507e5944ad723058b3",
+    "toolchain/third_party/text-to-cad/PROVENANCE.md": "b41134c42e3bf5d83c97cd32e1a3306538fd975c5c1715bcc0dea0b78b800217",
+    "toolchain/third_party/text-to-cad/references/build123d-modeling.md": "7058e730cc675424ada6fa0671f438f3b650cd2343e4282440e88fead7f57f29",
+    "toolchain/third_party/text-to-cad/references/manufacturing-printing.md": "bbf956c32a2654b0a31db3cce898ab55838e25f26fdb3b96007b6c588f2716c0",
+    "toolchain/third_party/text-to-cad/references/positioning.md": "9223b67f22d9b1e063238eb4d95588388e15c4b1335ce1f38cb067a81051ab79"
+  },
+  "docs": {
+    "build123d-0.13.0": {
+      "component": "build123d",
+      "version": "0.13.0",
+      "source": "https://github.com/build123d/build123d",
+      "ref": "v0.13.0",
+      "commit": "38effd343e1508964673faf59300a5cc68fbedc1",
+      "files": 174,
+      "sha256": "be452141d010d65dccf21dfcdc01999fd4cb9ff17f09efbca87cb71f9a8b1193"
+    },
+    "bd_warehouse-0.4.0": {
+      "component": "bd_warehouse",
+      "version": "0.4.0",
+      "source": "https://github.com/build123d/bd_warehouse",
+      "ref": "v0.4.0",
+      "commit": "8e9be0645b53db3d7414f74828c2d67b0da21138",
+      "files": 26,
+      "sha256": "ece66e872249faab13edc18d1b4b1084dc3b674792dc740232331aed1c7e8f86"
+    },
+    "build123d-mcp-0.3.92": {
+      "component": "build123d-mcp",
+      "version": "0.3.92",
+      "source": "https://github.com/pzfreo/build123d-mcp",
+      "ref": "v0.3.92",
+      "commit": "80b4481cb144af5ac22d6255a61e5af411474ed7",
+      "files": 11,
+      "sha256": "d03e2afe0345781e53f4635ca4fe7ec552f8f0fba21c44c945f080efcfee04e5"
+    },
+    "ocp_vscode-4.4.0": {
+      "component": "ocp_vscode",
+      "version": "4.4.0",
+      "source": "https://github.com/bernhard-42/vscode-ocp-cad-viewer",
+      "ref": "v4.4.0",
+      "commit": "4bc83bb6d3fd61b769a559e4ac502db580d768f9",
+      "files": 4,
+      "sha256": "864590ca90079c8da2f80a011c2070040b564b0b6516c43932200b27147e77ae"
+    },
+    "three-cad-viewer-5.2.2": {
+      "component": "three-cad-viewer",
+      "version": "5.2.2",
+      "source": "https://github.com/bernhard-42/three-cad-viewer",
+      "ref": "v5.2.2",
+      "commit": "bfa649a42995e02b8d195a14b2a18fa3db3e2cbb",
+      "files": 5,
+      "sha256": "cf6e837f5a72babe9d489d3a003c2f9a26c46a2e7f356c033de1dbf912b9f299"
+    },
+    "build123d-api-index.md": {
+      "component": "build123d",
+      "version": "0.13.0",
+      "generated": true,
+      "sha256": "304117ae9aa6475d8380d64eca781711fa76a8a17d443d561b1d5f54ef5712e9"
+    }
+  },
+  "golden_regression": {
+    "date": null,
+    "result": "not run: the golden examples arrive in M4"
+  }
+}

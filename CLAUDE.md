@@ -16,8 +16,17 @@ decisions and deviations are logged in `setup/decisions.md`.
 
 ## Build status
 
-The repo is being built milestone by milestone. **M0 (bootstrap) is complete. Next: M1
-(toolchain),** see `setup/milestones/M1-toolchain.md` and the open conflict in D-008.
+The repo is being built milestone by milestone. M0 (bootstrap) is complete. **M1 (toolchain)
+is implemented and waits for the owner's review** (decisions D-011 to D-018). Next: M2.
+
+## Toolchain (M1)
+
+- The CAD toolchain is pinned and locked together: `toolchain/toolchain.lock.json`.
+  `cad doctor` verifies it; `cad toolchain status` shows it. Never change a pin by hand.
+- Before writing build123d code you are not sure about, use the `build123d-reference` skill:
+  the offline docs in `toolchain/docs/` match the installed versions exactly.
+- The `build123d-mcp` MCP server (`.mcp.json`) runs from the repo venv, with the skills
+  `b123d-modeling`, `b123d-edit` and `b123d-repair`.
 
 ## Environment
 

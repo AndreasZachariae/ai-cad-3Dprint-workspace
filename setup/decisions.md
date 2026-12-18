@@ -130,3 +130,141 @@ formatted with `ruff format` (layout only, no logic change). `[tool.ruff.format]
 so the formatter never rewrites code blocks in the spec, notes or other documentation.
 Consequences: All 133 guard tests pass; `ruff check` and `ruff format --check` are clean.
 Code blocks in Markdown are not format-checked.
+
+## D-011 Toolchain version pins (2026-12-18, resolves D-008)
+Context: Spec §7 asks for exact pins of components that work together. Checked on PyPI, npm and
+GitHub on 2026-12-18. build123d 0.14.0 is the latest release, but the latest stable releases of
+build123d-mcp (0.3.92), bd_warehouse (0.4.0) and augura (0.1.8, a build123d-mcp dependency) all
+require `build123d<0.14`. The only newer build123d-mcp releases are pre-releases (0.4.0a1,
+0.4.0rc1), which the spec forbids. text-to-cad 0.11.30 also pins `build123d>=0.13,<0.14`.
+Decision: Pin exactly (pyproject.toml):
+
+| Component | Pin | Constraint |
+|---|---|---|
+| build123d | 0.13.0 | newest version all of the above accept; `cadquery-ocp-novtk>=8.0,<8.1` |
+| build123d-mcp | 0.3.92 | latest stable |
+| bd_warehouse | 0.4.0 | `build123d>=0.12,<0.14` |
+| ocp_vscode | 4.4.0 | requires `ocp-viewer-core>=1.3,<1.4` |
+| ocp-viewer-core | 1.3.0 | requires `ocp-tessellate>=3.7,<3.8`; pinned so the protocol cannot move |
+| ocp-tessellate | 3.7.0 | |
+| pyvista | 0.49.3 | renderer (D-013); `vtk>=9.3.1,<9.8` |
+| VS Code extension `bernhard-42.ocp-cad-viewer` | 4.4.0 | its `package.json` at tag v4.4.0 pins ocp-viewer-core 1.3.0 and three-cad-viewer 5.2.2 |
+| three-cad-viewer (npm) | 5.2.2 | same version as the extension bundles |
+
+Transitive versions that matter are recorded in the lock and checked too: cadquery-ocp-novtk
+8.0.1.1.0 (OCCT kernel) and vtk 9.7.2 (pulled in by build123d-mcp; EGL rendering).
+The extension is pinned with `@4.4.0` in `devcontainer.json`.
+Consequences: build123d 0.14.0 features are not available. Upgrade both together once a stable
+build123d-mcp (and bd_warehouse) accepts 0.14, via `cad toolchain upgrade` (M8).
+
+## D-012 build123d-mcp from the repo venv (2026-12-18)
+Context: Spike (a). The server must use the repo's build123d (spec §7.1).
+Decision: `.mcp.json` launches `uv run --frozen build123d-mcp --allow-imports cadlib` with
+`UV_PROJECT_ENVIRONMENT=${UV_PROJECT_ENVIRONMENT:-/opt/venv}` and
+`VTK_DEFAULT_OPENGL_WINDOW=vtkEGLRenderWindow` in its `env`. Setting `UV_PROJECT_ENVIRONMENT`
+explicitly matters: an MCP client may start the server with a minimal environment (the Python MCP
+SDK passes only HOME, PATH, SHELL, USER), and `uv run` then silently builds a second 1.6 GB venv in
+`.venv` (seen in the spike). `.claude/settings.json` enables the server
+(`enabledMcpjsonServers`) and allows its tools (`mcp__build123d-mcp`).
+Spike results (stdio, no DISPLAY): 47 tools; `version` reports build123d-mcp 0.3.92 / build123d
+0.13.0; `health_check` passes (PNG, SVG, STEP, STL); execute → measure → validate → render_view →
+export STEP+STL work. Rendering is headless: VTK falls back to Mesa EGL. Server start + first call
+takes about 0.6 s. Skills offered by `install_skill` at 0.3.92: `modeling`, `edit`, `repair`,
+`drawing` (deprecated, moved to draftwright). Screenshot: `setup/m1-evidence/a-*.png`.
+Consequences: `--allow-imports cadlib` lets `execute_file` run `model.py` scripts that import
+cadlib. `cad doctor` starts the server with the same command and checks the reported versions.
+
+## D-013 Off-screen PNG renderer: pyvista on VTK EGL (2026-12-18)
+Context: Spike (b). Spec §17 candidates: build123d-mcp's renderer, VTK/pyvista off-screen,
+ocp_vscode screenshot. It must work without a display.
+Decision: `cadlib.render` uses pyvista 0.49.3 (`Plotter(off_screen=True)`) on the VTK that
+build123d-mcp already installs, with `VTK_DEFAULT_OPENGL_WINDOW=vtkEGLRenderWindow` (set in
+`devcontainer.json` and by `cadlib.render.ensure_headless()`).
+Reasons: build123d-mcp's renderer is reachable only through MCP or its private modules, so cadlib
+(the deterministic `cad build`, spec §4) cannot use it as a library. ocp_vscode screenshots need a
+running viewer. pyvista is a maintained public API, and the spike showed what M2/M3 need: 3 views
+in 0.6–0.9 s, feature edges, a print bed plane, a ghosted reference (opacity) and per-triangle
+overhang colouring (red faces). Without the env var VTK first tries X11, warns, then uses EGL.
+Screenshots: `setup/m1-evidence/b-*.png`.
+Consequences: Interactive renders in the Claude loop may still use build123d-mcp's `render_view`;
+reports and the web UI use `cadlib.render`. Both run on the same VTK. `cad doctor` renders a test
+part in a subprocess with DISPLAY removed.
+
+## D-014 Web viewer data path: ocp_tessellate → three-cad-viewer 5.2.2 (2026-12-18)
+Context: Spike (c) for the web viewer (spec §13).
+Decision: The backend produces the viewer's `shapes` data (protocol version 3) with
+`ocp_tessellate.convert.export_three_cad_viewer_js(None, *objects, names=, colors=, alphas=)`.
+The frontend imports `Display` and `Viewer` from `three-cad-viewer` and the CSS from
+`three-cad-viewer/css` (`./dist/...css` is not exported).
+Spike results (headless Chromium, SwiftShader WebGL): a scene with the part, its overhang faces
+as a separate red face group, a ghosted reference (alpha 0.25) and a semi-transparent bed plate
+renders correctly. The distance tool, activated from the toolbar and used with two real mouse
+clicks on two faces, reported 30.000 mm (exact). It uses the built-in mesh backend
+(`externalMeasurementBackend: false`), so no Python measure server is needed. Screenshot:
+`setup/m1-evidence/c-three-cad-viewer-measure.png`.
+Notes for M7: activate tools through the toolbar (`viewer.activateTool()` alone only sets state);
+do not import `three` separately from three-cad-viewer (it warns about two Three.js instances).
+Headless Chromium needs `libatk1.0-0 libatk-bridge2.0-0 libdbus-1-3 libxcomposite1 libxdamage1
+libasound2 libatspi2.0-0`, which are not in the image; add them to the Dockerfile if the optional
+Playwright smoke test (M8) is built. The OCP standalone viewer moved to a separate `ocp_viewer`
+package; it is not used, so port 3939 is not forwarded.
+Consequences: Extra viewer objects (bed, references, overhangs) are plain parts with colour and
+alpha. three-cad-viewer stays at the extension's version so both viewers behave the same.
+
+## D-015 Skill adoption (2026-12-18)
+Context: Spike (d) and spec §7.1.
+Decision:
+- build123d-mcp skills `b123d-modeling`, `b123d-edit` and `b123d-repair` are installed into
+  `.claude/skills/` with build123d-mcp's own installer (`cad toolchain skills`). `b123d-drawing` is
+  not installed: it is deprecated upstream (drawings moved to draftwright, off by default from
+  0.4.0). M3 decides how drawings are made.
+- earthtojake/cad-skill is deprecated (moved into earthtojake/text-to-cad on 2026-05-19). The
+  text-to-cad `cad` skill is **not adopted**: it is built around text-to-cad's own `cad` CLI,
+  server and document model (`from cad import model`, `cad model export ...`), which conflict with
+  this repo's `cad` CLI and its "files on disk are the only state" rule. It is compatible with
+  build123d 0.13 (it pins `>=0.13,<0.14`), so three of its references are vendored as reading
+  material (MIT, commit `5ee29e3b`): `build123d-modeling.md`, `positioning.md`,
+  `manufacturing-printing.md` (in `toolchain/third_party/text-to-cad/`). M2/M3 can borrow its
+  FDM rules for `config/print_rules.yaml`.
+- Own skill `build123d-reference` points to the offline docs (spec §7.2).
+Provenance: `toolchain/third_party/<source>/PROVENANCE.md` + LICENSE; hashes in the lock.
+Consequences: Vendored skill files must not be edited by hand (`cad doctor` checks hashes).
+
+## D-016 OCP CAD Viewer in VS Code (2026-12-18)
+Context: Spike (e): the extension shows a part from a script inside the container.
+Decision: Extension 4.4.0 is installed in the container and matches ocp_vscode 4.4.0. `show()`
+without an open viewer fails gracefully (prints an error, returns). Opening the viewer panel needs
+the VS Code UI, so the visual check is done by the owner (M1 summary).
+Consequences: `cadlib.preview` (M5) uses `ocp_vscode.show`.
+
+## D-017 Offline docs format and location (2026-12-18)
+Context: Spec §7.2.
+Decision: `cad toolchain docs` downloads each component's GitHub tag archive (`v<version>`) and
+keeps text files only (rst, md, py, txt, LICENSE) from the documented paths: build123d and
+bd_warehouse `docs/` + `examples/`; build123d-mcp README, llms.md, CHANGELOG, skill sources;
+ocp_vscode (vscode-ocp-cad-viewer) README and CHANGELOG; three-cad-viewer Readme, Data Format,
+Changes. Images are left out (31 MB for build123d alone; the text is 1.2 MB). reStructuredText is
+kept as is, not converted: it greps fine. Each folder has a `SOURCE.md` with repo, tag and commit.
+`build123d-api-index.md` is generated by introspection (`cadlib.apiindex`). The docs are committed
+(about 2 MB), so they work offline right after a clone, and the output is deterministic
+(re-vendoring reproduces the locked hashes). Ruff ignores `toolchain/docs` and
+`toolchain/third_party`. bd_warehouse and three-cad-viewer docs go beyond the spec's list; they
+are pinned components that later milestones code against.
+Consequences: Upstream repos moved: build123d and bd_warehouse live under the `build123d` GitHub
+org now (`gumyr/...` redirects).
+
+## D-018 Lock file and `cad doctor` design (2026-12-18)
+Context: Spec §7.3.
+Decision: `toolchain/toolchain.lock.json` (schema 1) records the Python pins, the transitive
+OCCT/VTK versions, npm and VS Code extension pins, the MCP server and the build123d version it must
+report, the renderer, sha256 of every vendored skill/reference file, the docs folders (tag, commit,
+file count, tree hash) and the golden regression result (none yet: examples arrive in M4).
+`cad toolchain lock` writes it from the current state and refuses if the venv differs from the
+pins; `cad toolchain upgrade` (M8) will call it only after the regression suite passes.
+`cad doctor` runs 21 checks in about 3 s (MCP start and test render run in parallel) and prints
+one line per check with a fix for each failure; `--quiet` prints failures only, which the
+SessionStart hook turns into the "Toolchain out of sync" warning. Until `webapp/frontend/package.json`
+exists (M7), the three-cad-viewer pin lives in `cadlib.toolchain.NPM_PINS`. The extension check is
+skipped when VS Code is not attached (e.g. CI). The CLI stays on argparse (D-007).
+Consequences: Hand edits of a pin, a vendored file or a docs folder make `cad doctor` fail (tested
+in `tests/test_toolchain.py` and manually).

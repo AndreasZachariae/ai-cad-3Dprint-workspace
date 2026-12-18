@@ -10,6 +10,7 @@
       "Bash(git log:*)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
+      "mcp__build123d-mcp",
       "Read(/**)",
       "Edit(/**)"
     ],
@@ -18,6 +19,9 @@
       "Edit(/.git/**)"
     ]
   },
+  "enabledMcpjsonServers": [
+    "build123d-mcp"
+  ],
   "hooks": {
     "PreToolUse": [
       {
