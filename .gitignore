@@ -1,0 +1,38 @@
+# --- CAD projects (spec §3): commit text only -------------------------------
+# Outputs are fully regenerable by `cad build`.
+projects/*/output/
+examples/*/output/
+# Binary inputs stay local (back them up separately). input/notes.md is tracked.
+projects/*/input/images/
+projects/*/input/refs/
+
+# Drop zone for files to attach to a project
+inbox/*
+!inbox/.gitkeep
+
+# --- Python ------------------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Node / frontend -----------------------------------------------------------
+node_modules/
+webapp/frontend/dist/
+
+# --- Claude Code ----------------------------------------------------------------
+.claude/settings.local.json
+
+# --- Scratch, editors, OS -------------------------------------------------------
+.scratch/
+*.swp
+.DS_Store
+Thumbs.db
