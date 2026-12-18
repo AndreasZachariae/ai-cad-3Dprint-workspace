@@ -34,7 +34,7 @@ Orientation candidates for **clip** (✔ = used):
 | | ID | Kind | Requirement | Status | Evidence |
 |---|---|---|---|---|---|
 | ✔ | R1 | fit | Holds 6 mm round cables; each channel is a sliding fit across its cable | met | (measure:channel_width 6.4 − mating 6) / 2 = 0.2 mm per side (want 0.2 ± 0.05) |
-| ✔ | R2 | feature | Mounted with one screw beside the cables | met | 1 hole(s) Ø4.65 ± 0.01 in clip (other diameters: 6.4) |
+| ✔ | R2 | feature | Mounted with one screw beside the cables | met | 1 hole(s) Ø4.65 ± 0.01 in clip |
 | ✔ | R3 | fit | The clip presses the cable lightly against the wall (channel 0.2 mm lower than the cable diameter) (proposed) | met | measure:channel_height = 5.8 mm |
 | ✔ | R4 | constraint | For a 4 mm wall-plug screw (or M4) with a pan or round head; the head sits on the flange and clears the arch by at least 1 mm (proposed) | met | measure:head_clearance = 1.524 mm |
 | ✔ | R5 | note | PLA, indoor use; no load beyond holding the cable (proposed) | met | print.material PLA; holding a cable is no structural load, so there is no analysis() case |
@@ -56,7 +56,7 @@ Orientation candidates for **clip** (✔ = used):
 | ✔ | Small features | clip | warning | none below 0.8 mm |
 | ℹ | First-layer chamfer | clip | info | 0/15 bed outline edges chamfered (recommended 0.4 mm against elephant's foot) |
 | ✔ | Requirement R1 (clearance) |  | error | (measure:channel_width 6.4 − mating 6) / 2 = 0.2 mm per side (want 0.2 ± 0.05) |
-| ✔ | Requirement R2 (hole) | clip | error | 1 hole(s) Ø4.65 ± 0.01 in clip (other diameters: 6.4) |
+| ✔ | Requirement R2 (hole) | clip | error | 1 hole(s) Ø4.65 ± 0.01 in clip |
 | ✔ | Requirement R3 (dimension) |  | error | measure:channel_height = 5.8 mm |
 | ✔ | Requirement R4 (dimension) |  | error | measure:head_clearance = 1.524 mm |
 | ✔ | Requirement R6 (dimension) |  | error | measure:channel_count = 2 mm |

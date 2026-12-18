@@ -97,7 +97,7 @@
   },
   "golden_regression": {
     "date": "2026-12-18",
-    "result": "4 passed in 15.70s",
+    "result": "4 passed in 16.21s",
     "examples": [
       "adapter-from-step",
       "box-with-lid",

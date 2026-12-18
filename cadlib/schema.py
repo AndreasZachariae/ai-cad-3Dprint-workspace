@@ -90,6 +90,7 @@ class HoleCheck(_Model):
     diameter_mm: float
     count: int | None = None  # exact number of holes (distinct axes) expected
     tol_mm: float = 0.02
+    min_arc_deg: float = 270.0  # less is a slot, a notch or a hole cut open at an edge
 
 
 class RefClearanceCheck(_Model):

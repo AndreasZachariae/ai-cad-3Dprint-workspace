@@ -126,13 +126,11 @@ def holes(part: str, shape, min_diameter: float = 0.0) -> list[Diameter]:
     A hole is a concave cylinder that goes at least 3/4 around its axis, so concave
     corner rounds (a quarter circle) are not called out.
     """
-    from cadlib.checks import find_holes
+    from cadlib.checks import CLOSED_HOLE_DEG, find_holes
 
-    coverage = _hole_coverage(shape)
     groups: dict[tuple, list[dict]] = {}
     for hole in find_holes(shape):
-        key = _hole_key(hole["diameter_mm"], hole["axis"], hole["point"])
-        if hole["diameter_mm"] < min_diameter or coverage.get(key, 0.0) < 1.5 * math.pi:
+        if hole["diameter_mm"] < min_diameter or hole["arc_deg"] < CLOSED_HOLE_DEG:
             continue
         group = (round(hole["diameter_mm"], 3), tuple(round(v, 3) for v in hole["axis"]))
         groups.setdefault(group, []).append(hole)
@@ -147,42 +145,6 @@ def holes(part: str, shape, min_diameter: float = 0.0) -> list[Diameter]:
                 name=f"hole_d{_fmt(diameter).replace('.', '_')}",
             )
         )
-    return out
-
-
-def _hole_key(diameter, axis, point) -> tuple:
-    return (
-        round(diameter, 2),
-        *(round(v, 2) + 0.0 for v in axis),
-        *(round(v, 1) + 0.0 for v in point),
-    )
-
-
-def _hole_coverage(shape) -> dict[tuple, float]:
-    """Angle (rad) covered by concave cylinder faces, per hole (as find_holes keys them)."""
-    from build123d import GeomType
-
-    out: dict[tuple, float] = {}
-    for face in shape.faces():
-        if face.geom_type != GeomType.CYLINDER:
-            continue
-        axis = face.axis_of_rotation
-        d = np.array([axis.direction.X, axis.direction.Y, axis.direction.Z])
-        d /= np.linalg.norm(d)
-        if d.sum() < 0:
-            d = -d
-        pos = np.array([axis.position.X, axis.position.Y, axis.position.Z])
-        key_point = pos - d * (pos @ d)
-        pts = np.array([[v.X, v.Y, v.Z] for v in face.vertices()]) if face.vertices() else None
-        bb = face.bounding_box()
-        corners = np.array([[bb.min.X, bb.min.Y, bb.min.Z], [bb.max.X, bb.max.Y, bb.max.Z]])
-        ext = pts if pts is not None and len(pts) > 1 else corners
-        height = float(np.ptp(ext @ d)) or 1e-9
-        angle = face.area / (face.radius * height)
-        key = _hole_key(
-            round(2 * face.radius, 4), [round(v, 4) for v in d], [round(v, 3) for v in key_point]
-        )
-        out[key] = out.get(key, 0.0) + angle
     return out
 
 

@@ -153,8 +153,43 @@ def eval_clearance(check: ClearanceCheck, ctx: EvalContext) -> Outcome:
     )
 
 
+def cylinder_radius(face) -> float:
+    """Radius of a cylindrical face, also when its surface is trimmed.
+
+    build123d's `Face.radius` returns None for a `Geom_RectangularTrimmedSurface` (e.g. the
+    face left where two holes overlap); `axis_of_rotation` already unwraps it.
+    """
+    from OCP.Geom import Geom_OffsetSurface, Geom_RectangularTrimmedSurface
+
+    surf = face.geom_adaptor()
+    while isinstance(surf, (Geom_RectangularTrimmedSurface, Geom_OffsetSurface)):
+        surf = surf.BasisSurface()
+    return float(surf.Cylinder().Radius())
+
+
+def _face_arc(face, radius: float, direction) -> float:
+    """Angle (rad) a cylindrical face covers around its axis: area / (r · height)."""
+    pts = [(v.X, v.Y, v.Z) for v in face.vertices()]
+    if len(pts) < 2:
+        bb = face.bounding_box()
+        pts = [(bb.min.X, bb.min.Y, bb.min.Z), (bb.max.X, bb.max.Y, bb.max.Z)]
+    along = [x * direction.X + y * direction.Y + z * direction.Z for x, y, z in pts]
+    height = (max(along) - min(along)) or 1e-9
+    return face.area / (radius * height)
+
+
+CLOSED_HOLE_DEG = 270.0  # a hole goes at least 3/4 around; less is a slot or a corner round
+
+
 def find_holes(shape, tol: float = 1e-3) -> list[dict[str, Any]]:
-    """Cylindrical holes (inward-facing cylinder faces) grouped by axis."""
+    """Cylindrical holes (inward-facing cylinder faces) grouped by axis.
+
+    Each entry: `diameter_mm`, `axis`, `point` (on the axis, closest to the origin) and
+    `arc_deg`, the angle the hole's faces cover around the axis (360 for a full hole; a hole
+    cut open at an edge or a half-round channel has less, see `CLOSED_HOLE_DEG`).
+    """
+    import math
+
     from build123d import GeomType
 
     holes: list[dict[str, Any]] = []
@@ -167,41 +202,60 @@ def find_holes(shape, tol: float = 1e-3) -> list[dict[str, Any]]:
         foot = axis.position + axis.direction * (center - axis.position).dot(axis.direction)
         if face.normal_at(center).dot(foot - center) <= 0:
             continue
-        diameter = 2 * face.radius
+        radius = cylinder_radius(face)
+        diameter = 2 * radius
         direction = axis.direction.normalized()
         if direction.X + direction.Y + direction.Z < 0:
             direction = -direction
         # Point on the axis closest to the origin identifies the line.
         p = axis.position
         key_point = p - direction * p.dot(direction)
+        arc = _face_arc(face, radius, direction)
         for hole in holes:
             if (
                 abs(hole["diameter_mm"] - diameter) < tol
                 and (hole["_dir"] - direction).length < 1e-6
                 and (hole["_point"] - key_point).length < tol
             ):
+                hole["_arc"] += arc
                 break
         else:
-            holes.append({"diameter_mm": diameter, "_dir": direction, "_point": key_point})
+            holes.append(
+                {"diameter_mm": diameter, "_dir": direction, "_point": key_point, "_arc": arc}
+            )
     return [
         {
             "diameter_mm": round(h["diameter_mm"], 4),
             "axis": [round(v, 4) for v in tuple(h["_dir"])],
             "point": [round(v, 3) for v in tuple(h["_point"])],
+            "arc_deg": round(min(math.degrees(h["_arc"]), 360.0), 1),
         }
         for h in holes
     ]
 
 
 def eval_hole(check: HoleCheck, ctx: EvalContext) -> Outcome:
-    holes = find_holes(_part(check.part, ctx))
+    found = find_holes(_part(check.part, ctx))
+    holes = [h for h in found if h["arc_deg"] >= check.min_arc_deg]
     matching = [h for h in holes if abs(h["diameter_mm"] - check.diameter_mm) <= check.tol_mm]
     others = sorted({h["diameter_mm"] for h in holes} - {h["diameter_mm"] for h in matching})
+    open_ = [
+        h
+        for h in found
+        if h["arc_deg"] < check.min_arc_deg
+        and abs(h["diameter_mm"] - check.diameter_mm) <= check.tol_mm
+    ]
     text = (
         f"{len(matching)} hole(s) Ø{_fmt(check.diameter_mm)} ± {_fmt(check.tol_mm)} in {check.part}"
     )
     if others:
         text += f" (other diameters: {', '.join(_fmt(d) for d in others)})"
+    if open_:
+        arcs = ", ".join(f"{h['arc_deg']:.0f}°" for h in open_)
+        text += (
+            f"; {len(open_)} not counted: open to an edge, only {arcs} of "
+            f"≥ {check.min_arc_deg:.0f}° around"
+        )
     ok = len(matching) == check.count if check.count is not None else bool(matching)
     if check.count is not None and not ok:
         text += f", expected {check.count}"

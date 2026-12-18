@@ -79,6 +79,48 @@ def test_hole_check():
     )
 
 
+def test_full_holes_cover_360_degrees():
+    assert {h["arc_deg"] for h in find_holes(plate_with_holes())} == {360.0}
+
+
+def test_hole_cut_open_at_an_edge_is_not_counted():
+    """M4 dry run: a trim box cut a screw hole open at the flange edge; it still counted."""
+    from cadlib import hardware
+
+    flange = Box(20, 10, 3, align=(Align.MIN, Align.CENTER, Align.MIN))
+    flange -= Pos(19, 0, 3) * hardware.clearance_hole("M4", depth=3)  # 0.675 mm inside
+    (hole,) = find_holes(flange)
+    assert hole["arc_deg"] < 270
+    entries, _ = evaluate(
+        [
+            req("R1", {"type": "hole", "part": "flange", "diameter_mm": 4.65, "count": 1}),
+            req(
+                "R2",
+                {"type": "hole", "part": "flange", "diameter_mm": 4.65, "min_arc_deg": 180},
+            ),
+        ],
+        flange=flange,
+    )
+    assert entries["R1"]["status"] == "violated"
+    assert "not counted: open to an edge" in entries["R1"]["evidence"]
+    assert entries["R2"]["status"] == "met"  # a slot or notch can be asked for explicitly
+
+
+def test_overlapping_holes_do_not_crash():
+    """M4 review probe: overlapping holes leave a trimmed cylinder (Face.radius is None)."""
+    from build123d import Rot
+
+    from cadlib import hardware
+
+    plate = Box(8, 40, 40, align=(Align.MIN, Align.CENTER, Align.MIN))
+    for z in (28, 30):
+        plate -= Pos(8, 0, z) * Rot(0, 90, 0) * hardware.clearance_hole("M4", depth=8)
+    assert any(f.radius is None for f in plate.faces() if f.geom_type.name == "CYLINDER")
+    holes = find_holes(plate)
+    assert [h["diameter_mm"] for h in holes] == [4.65, 4.65]
+    assert all(h["arc_deg"] < 270 for h in holes)  # together they are a slot, not two holes
+
+
 def test_bbox_check_part_and_assembly():
     small = Box(10, 10, 10)
     entries, _ = evaluate(
