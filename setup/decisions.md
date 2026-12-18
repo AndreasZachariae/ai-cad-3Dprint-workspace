@@ -535,3 +535,100 @@ Decision:
   dimensions.
 - Both new examples keep one overhang warning each (small horizontal holes, which print fine
   bridged); it is recorded in `expected.json`.
+
+## D-031 CLAUDE.md and the workflow skills (2026-12-18)
+Context: Spec §10.1, §10.2, M4 tasks 1–2.
+Decision:
+- `CLAUDE.md` follows the §10.1 outline in eight sections and holds the **feedback loop once**
+  (section 3). The skills `cad-new`, `cad-apply`, `cad-build`, `cad-review`, `cad-toolchain`
+  (`.claude/skills/<name>/SKILL.md`) add only their own steps (when to use, exact steps,
+  reply, failure handling) and point to CLAUDE.md, the spec and `build123d-reference`; none
+  repeats the build123d API.
+- Frontmatter: `name`, `description`, `argument-hint`; the body uses `$ARGUMENTS`. Checked
+  against the Claude Code skills docs on 2026-12-18: `allowed-tools` only pre-approves tools
+  and does not restrict them, so the read-only skills (`cad-build`, `cad-review`) say "no edits,
+  no commit" in their text instead of using `disallowed-tools`: the owner may ask for changes
+  right after a review, in the same session. All five stay model-invocable, so "make me a
+  cable clip" in the chat also reaches `cad-new`.
+- Headless (`claude -p "/cad-apply <slug>"`, M6): `cad-apply` never asks there; it decides
+  designer details as `source: claude` requirements and leaves contradictory requests pending
+  with an explanation. The docs check also found that `--permission-mode acceptEdits` does
+  not pre-approve shell commands: the `permissions.allow` list (`Bash(cad:*)`,
+  `git add/commit`, ...) is what lets a headless run build and commit. M6 must verify this with
+  a real run.
+- `tests/test_skills.py` keeps the skills and CLAUDE.md consistent with the CLI: frontmatter
+  present, every `cad <command> [<action>]` they mention exists (except ones marked as later
+  milestones), and the commit format matches `cadlib.changelog`.
+Consequences: Changing the loop means editing CLAUDE.md only. A renamed CLI command fails a
+test until the skills are updated.
+
+## D-032 Change requests (2026-12-18)
+Context: Spec §8.1, §13.3, M4 task 3.
+Decision:
+- `cadlib/requests.py` and `cad request add|list|done <slug>`. A request is
+  `requests/<YYYY-MM-DDTHHMM>-<summary-slug>.md` (local time, clash → `-2`), with front
+  matter `status` (pending | done), `source` (chat | web), `summary`, `created`, **`iteration`**
+  (new: the changelog iteration that handled it) and `result`, then the owner's words as the
+  body. Values are written as JSON-quoted YAML strings so any text round-trips. Processing
+  order is the file name (oldest first). Requests are never deleted: done ones are history.
+- `/cad-apply` first records a chat instruction as a request (`source: chat`), so chat and web
+  changes leave the same trace. The web UI (M6/M7) writes `project.yaml` and `requirements.md`
+  itself plus a `source: web` request; `cad-apply` then appends nothing a second time.
+- `cad request done` defaults `iteration` to the next changelog iteration, so the changelog
+  entry written right after it lists the requests it handled.
+- `cad list` shows the number of pending requests per project.
+Consequences: The M6 backend calls `cadlib.requests.create_request(..., source="web")`.
+
+## D-033 Iterations, changelog and commits (2026-12-18)
+Context: Spec §3 (one commit per iteration), §10.3, M4 task 4.
+Decision:
+- Terms: an **iteration** is one `/cad-new` or `/cad-apply` run = one feedback loop = one
+  commit. A **round** is one `cad build` of a changed model; at most 5 per iteration.
+- `cadlib/changelog.py` and `cad changelog <slug> --summary ... [--rounds N] [--note ...]
+  [--wip]`: writes `## iter <n> — <date> — <summary>` at the top of `changelog.md` (numbered
+  from the existing `## iter` headings) with rounds, check and requirement counts, the handled
+  requests and the notes, and prints the commit message `<slug>: iter <n> — <summary>`, or
+  `wip: <slug>: iter <n> — <summary>` after 5 rounds without success.
+- It refuses (unless `--force`) when `output/report.json` does not belong to the files being
+  committed: missing, older than `model.py`/`project.yaml`/`analysis.py`, from `cad check`,
+  built with `--no-drawing` (that build drops the Drawings section from `report.md`), built with
+  `--param` overrides that are not in `project.yaml`, or failed (allowed only with `--wip`).
+- Git stays with Claude: `git add projects/<slug>` and `git commit -m "<message>"`, so each
+  commit is visible in the transcript and passes the guard hook. Attribution trailers come
+  from the Claude Code environment, not from the skill.
+- `cad toolchain golden` (new) builds the golden examples against `expected.json` and records
+  date, result, examples and build123d version in the lock's `golden_regression` (spec §7.3),
+  which until now said "arrives in M4". It is the regression step M8's upgrade will call.
+Consequences: A commit can no longer carry a `report.md` from a different model state.
+
+## D-034 M4 dry runs and what they found (2026-12-18)
+Context: M4 task 5: two projects from scratch through `/cad-new` with text and an inbox
+photo, then one change request each.
+Decision:
+- `inbox/` was empty, and Claude has no camera, so the photos are **synthetic sketches**
+  (`cable-clip-sketch.png`, `wall-hook-sketch.png`, drawn with Pillow and labelled as
+  stand-ins). They are gitignored inputs like any photo. The owner should repeat one
+  `/cad-new` with a real photo to close that acceptance criterion.
+- Results (all in the session transcript, renders read every round):
+  - `cable-clip`: iter 1 (3 rounds) one 6 mm cable, one M4 screw; iter 2 (1 round, chat
+    request) two cables side by side (`cable_count`), still one screw.
+  - `wall-hook`: iter 1 (2 rounds) 2 kg bag, two M4 screws, auto orientation on its side
+    (plate bending in the layer plane: 0.32, as modelled 0.63 across the layers would
+    fail); iter 2 (1 round, web-style
+    request) R1 2 → 3 kg, arm 6 → 7 mm and plate 7 → 8 mm, worst utilization 0.36.
+  - `/cad-review wall-hook` with parameter probes; no file changed afterwards.
+- Findings fixed in cadlib (commit "M4: hole check counts only closed holes ..."):
+  a hole cut open at an edge passed the `hole` requirement (now: ≥ 270° of arc,
+  `min_arc_deg`); `find_holes()` crashed on trimmed cylinders from overlapping holes
+  (`Face.radius` is None).
+- Findings left for later:
+  - **M6**: `edit_project_file()` (ruamel round trip, width 100) re-wraps every long plain
+    scalar it re-emits, so a one-field change from the web UI also rewrites unrelated lines
+    (and left one trailing space). Fix before the web UI writes `project.yaml`: keep the
+    original text of untouched scalars, or write the change as a minimal text edit.
+  - The wall-hook review found that the strength cases assume no stress concentration while
+    the arm's critical section sits at the sharp gusset corner, and that the model does not
+    guard against screw holes overlapping on a short plate. Both are owner proposals, not
+    applied.
+Consequences: Both projects stay in `projects/` with `status: in-progress`; the owner can
+archive them (`status: archived`) or keep them as real parts.
