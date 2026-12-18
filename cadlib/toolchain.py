@@ -189,6 +189,25 @@ def installed_vscode_extension(ext_id: str) -> str | None | bool:
     return max(versions, key=lambda v: tuple(int(x) for x in v.split(".")))
 
 
+VSCODE_LOGS_DIR = Path.home() / ".vscode-server" / "data" / "logs"
+
+
+def vscode_activation_error(ext_id: str) -> str | None:
+    """Activation error of `ext_id` in the newest extension host log, if any."""
+    logs = sorted(
+        VSCODE_LOGS_DIR.glob("*/exthost*/remoteexthost.log"), key=lambda p: p.stat().st_mtime
+    )
+    if not logs:
+        return None
+    lines = logs[-1].read_text(errors="replace").splitlines()
+    marker = f"Activating extension {ext_id} failed"
+    for i, line in enumerate(lines):
+        if marker in line:
+            detail = lines[i + 1] if i + 1 < len(lines) else line
+            return detail.split("] ", 1)[-1][:140]
+    return None
+
+
 def npm_pins() -> dict[str, str]:
     if FRONTEND_PACKAGE.is_file():
         deps = json.loads(FRONTEND_PACKAGE.read_text()).get("dependencies", {})
@@ -529,6 +548,14 @@ def check_extensions(lock: dict) -> list[Check]:
                 _fail(
                     f"VS Code extension {ext} {installed} installed, lock says {locked}",
                     "Dev Containers: Rebuild Container",
+                )
+            )
+        elif error := vscode_activation_error(ext):
+            checks.append(
+                _fail(
+                    f"VS Code extension {ext} {locked} failed to activate ({error})",
+                    "Dev Containers: Rebuild Container (needs NODE_OPTIONS from "
+                    "devcontainer.json, decisions D-016)",
                 )
             )
         else:

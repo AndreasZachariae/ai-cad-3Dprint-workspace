@@ -235,7 +235,21 @@ Context: Spike (e): the extension shows a part from a script inside the containe
 Decision: Extension 4.4.0 is installed in the container and matches ocp_vscode 4.4.0. `show()`
 without an open viewer fails gracefully (prints an error, returns). Opening the viewer panel needs
 the VS Code UI, so the visual check is done by the owner (M1 summary).
-Consequences: `cadlib.preview` (M5) uses `ocp_vscode.show`.
+Update (owner check, 2026-12-18): the extension did not activate. Its log shows
+`ERR_REQUIRE_ESM: require() of ES Module .../node_modules/proper-lockfile/index.js`. The host runs
+VS Code 1.98.2, whose extension host uses Node 20.18.2; extension 4.4.0 `require()`s an ES module
+(every version since 3.3 bundles the same ESM lockfile), which Node supports unflagged only from
+20.19 / 22.12. The extension still declares `vscode ^1.85.0` (upstream packaging bug). The owner
+cannot update VS Code on the host. Fix: `remoteEnv.NODE_OPTIONS=--experimental-require-module` in
+`devcontainer.json`. Verified: VS Code 1.98's environment filter for the extension host removes only
+DEBUG, LD_PRELOAD and some VSCODE_*/SNAP* variables, so the flag reaches it; with the flag, the
+server's Node 20.18.2 loads the module; Node 26, npm and the Claude CLI start normally with it.
+`remoteEnv` (not `containerEnv`) limits it to the VS Code server and its children. `cad doctor`
+now fails when the newest extension host log shows an activation error for a locked extension.
+Fallback if this stops working: the standalone `ocp_viewer` 1.4.0 (compatible with
+ocp-viewer-core 1.3.x) on port 3939, shown in VS Code's Simple Browser.
+Consequences: `cadlib.preview` (M5) uses `ocp_vscode.show`. Drop the flag once the host runs
+VS Code with Node >= 20.19.
 
 ## D-017 Offline docs format and location (2026-12-18)
 Context: Spec §7.2.

@@ -181,3 +181,19 @@ def test_api_index_is_deterministic() -> None:
     first = apiindex.generate("build123d")
     assert first == apiindex.generate("build123d")
     assert "### Box(" in first and " at 0x" not in first
+
+
+def test_vscode_activation_error_reads_newest_exthost_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(toolchain, "VSCODE_LOGS_DIR", tmp_path)
+    ext = "bernhard-42.ocp-cad-viewer"
+    assert toolchain.vscode_activation_error(ext) is None
+    log = tmp_path / "20261218T154644" / "exthost1" / "remoteexthost.log"
+    log.parent.mkdir(parents=True)
+    log.write_text(
+        f"2026-12-18 15:48:44.569 [error] Activating extension {ext} failed due to an error:\n"
+        "2026-12-18 15:48:44.569 [error] Error [ERR_REQUIRE_ESM]: require() of ES Module x\n"
+    )
+    assert toolchain.vscode_activation_error(ext).startswith("Error [ERR_REQUIRE_ESM]")
+    assert toolchain.vscode_activation_error("other.extension") is None

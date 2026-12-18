@@ -22,7 +22,11 @@
     "VTK_DEFAULT_OPENGL_WINDOW": "vtkEGLRenderWindow"
   },
   "remoteEnv": {
-    "PATH": "/opt/venv/bin:${containerEnv:PATH}"
+    "PATH": "/opt/venv/bin:${containerEnv:PATH}",
+    // OCP CAD Viewer 4.4.0 require()s an ES module. The host's VS Code 1.98 runs its extension
+    // host on Node 20.18, which needs this flag for that (Node >= 20.19 / 22.12 does not).
+    // Harmless for the other Node tools in the container (decisions D-016).
+    "NODE_OPTIONS": "--experimental-require-module"
   },
   "mounts": [
     // Claude login + settings survive container rebuilds (as in the Anthropic reference).
