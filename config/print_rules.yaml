@@ -31,6 +31,6 @@ analysis:
 
 # Heat-set inserts (cadlib.hardware). Dimensions come from bd_warehouse's insert table.
 inserts:
-  brand: ruthex             # ruthex | CNCKitchen   (VERIFY: the brand the owner uses)
+  brand: ruthex             # ruthex | CNCKitchen   (owner's brand not known yet: D-022)
   length: standard          # standard | short
   extra_depth_mm: 1.0       # pocket deeper than the insert, room for displaced plastic

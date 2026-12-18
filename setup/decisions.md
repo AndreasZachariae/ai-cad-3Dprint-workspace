@@ -330,13 +330,16 @@ Decision:
   Bambu rates ABS/ASA "Not Recommended" on the A1 mini, which confirms the enclosure rule.
 - `printers.yaml` nests the printers under `printers:` and adds `selection_order` and `default`
   (the spec's flat layout mixed printers and settings in one mapping).
-- Materials: PLA = PLA Basic TDS V3.0; **PETG = PETG HF V1.0** (the conservative choice:
-  34 MPa; PETG Basic V3.0 was reformulated and lists 51 MPa); **ASA/ABS = the ABS V3.0 values**
+- Materials: PLA = PLA Basic TDS V3.0; PETG = first PETG HF V1.0 as the cautious choice
+  (34 MPa), replaced by PETG Basic V3.0 after the owner's answer (see update below);
+  **ASA/ABS = the ABS V3.0 values**
   (lower than ASA V3.0). The TDS gives Z (across layers) values too; they are recorded, but
   `cross_layer_factor` stays at the spec default 0.5 until M3 decides how to use them.
   Older V2.0 sheets (on a Shopify CDN) list different values; V3.0 is used.
-Consequences: The owner should confirm which PETG they print (HF or Basic). M3 strength
-calculations use these values.
+Update (owner, 2026-12-18): the owner prints **Bambu PETG Basic**, so PETG now uses the PETG
+Basic V3.0 sheet (density 1.25, tensile 51 / 35 MPa X-Y / Z, modulus 2780 MPa, HDT 68 °C).
+Using the ABS values for ASA/ABS is confirmed.
+Consequences: M3 strength calculations use these values.
 
 ## D-022 Hardware data from bd_warehouse, insert brand default (2026-12-18)
 Context: Spec §14.3: hardware from `cadlib.hardware` via bd_warehouse where possible; VERIFY the
@@ -352,7 +355,11 @@ and wall thicknesses match except M2.5, where bd_warehouse lists 3.9 mm (the ins
 diameter); ruthex specifies a 4.0 mm hole, so cadlib corrects that one value. Default brand
 ruthex, length "standard" (`print_rules.yaml: inserts`); CNC Kitchen is also available.
 Vertical clearance holes get `hole_compensation_mm` (0.15) added.
-Consequences: The owner should confirm the insert brand. Re-check `_INSERT_HOLE_FIXES` when
+Update (owner, 2026-12-18): the owner does not know the insert brand yet, so ruthex stays the
+default. The risk is small: ruthex and CNC Kitchen use the same hole diameters for M2-M5, and
+only the M2 and M2.5 standard lengths differ (CNC Kitchen 3.0 / 4.0 mm vs. ruthex 4.0 / 5.7 mm).
+A pocket sized for ruthex is deeper, so it also takes the shorter insert.
+Consequences: Change `inserts.brand` once the brand is known. Re-check `_INSERT_HOLE_FIXES` when
 bd_warehouse is upgraded.
 
 ## D-023 Build pipeline in a worker subprocess (2026-12-18)

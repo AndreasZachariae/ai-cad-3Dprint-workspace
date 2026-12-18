@@ -1,5 +1,5 @@
 # Materials for `print.material` (spec §14.2). Every number carries its source.
-# TDS values: Bambu Lab Technical Data Sheets V3.0 (PETG HF: V1.0), read 2026-12-18
+# TDS values: Bambu Lab Technical Data Sheets V3.0, read 2026-12-18
 # (decisions D-021). Strength tests: ISO 527 (tensile), ISO 178 (bending), ISO 1183 (density).
 # X-Y = in the layer plane, Z = across layers. Mean values; the TDS also lists ± scatter.
 #
@@ -28,17 +28,17 @@ materials:
     enclosure_required: false
 
   PETG:
-    # Conservative choice: PETG HF. PETG Basic V3.0 (reformulated) lists higher values:
-    # tensile 51 MPa X-Y, modulus 2780 MPa, density 1.25 g/cm³ (decisions D-021).
-    name: Bambu PETG HF
-    tds_url: &petg https://store.bblcdn.com/ce12d65176a94f1086e6aefa238e62e2.pdf
-    density_g_cm3: {value: 1.28, source: *petg}
-    tensile_strength_xy_mpa: {value: 34, source: *petg, note: "±4"}
-    tensile_strength_z_mpa: {value: 23, source: *petg, note: "±4"}
-    youngs_modulus_xy_mpa: {value: 1810, source: *petg, note: "±190"}
-    flexural_strength_mpa: {value: 64, source: *petg, note: "X-Y; Z: 48"}
-    flexural_modulus_mpa: {value: 2050, source: *petg, note: "X-Y; Z: 1810"}
-    heat_deflection_c: {value: 62, source: *petg, note: "ISO 75 at 1.8 MPa"}
+    # The owner prints Bambu PETG Basic (decisions D-021). Values from TDS V3.0
+    # (reformulated; the older V2.0 sheet lists 48 MPa / 1460 MPa).
+    name: Bambu PETG Basic
+    tds_url: &petg https://store.bblcdn.com/s1/default/cb94589bf7994fdcbfa833badefae9cd/Bambu_PETG_Basic_Technical_Data_Sheet.pdf
+    density_g_cm3: {value: 1.25, source: *petg}
+    tensile_strength_xy_mpa: {value: 51, source: *petg, note: "±1"}
+    tensile_strength_z_mpa: {value: 35, source: *petg, note: "±6"}
+    youngs_modulus_xy_mpa: {value: 2780, source: *petg, note: "±65"}
+    flexural_strength_mpa: {value: 75, source: *petg, note: "X-Y; Z: 56"}
+    flexural_modulus_mpa: {value: 1950, source: *petg, note: "X-Y; Z: 1740"}
+    heat_deflection_c: {value: 68, source: *petg, note: "ISO 75 at 1.8 MPa"}
     derating_factor: {value: 0.5, source: "spec §14.2 default"}
     cross_layer_factor: {value: 0.5, source: "spec §14.2 default"}
     max_overhang_deg: {value: 45, source: "config/print_rules.yaml default"}

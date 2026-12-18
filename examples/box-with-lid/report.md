@@ -9,9 +9,9 @@
 
 | Part | Size (design) mm | Volume cm³ | Mass g | Printer | Orientation | Print size mm |
 |---|---|---|---|---|---|---|
-| box | 60.0 × 40.0 × 30.0 | 15.22 | 19.5 | a1-mini | face:-Z | 60.0 × 40.0 × 30.0 |
-| lid | 60.0 × 40.0 × 6.0 | 5.87 | 7.5 | a1-mini | face:+Z | 60.0 × 40.0 × 6.0 |
-| **assembly** | 60.0 × 40.0 × 32.0 | 21.09 | 27.0 | | | |
+| box | 60.0 × 40.0 × 30.0 | 15.22 | 19.0 | a1-mini | face:-Z | 60.0 × 40.0 × 30.0 |
+| lid | 60.0 × 40.0 × 6.0 | 5.87 | 7.3 | a1-mini | face:+Z | 60.0 × 40.0 × 6.0 |
+| **assembly** | 60.0 × 40.0 × 32.0 | 21.09 | 26.4 | | | |
 
 Mass: solid volume × density (upper bound; infill not modelled).
 
