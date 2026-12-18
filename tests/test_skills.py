@@ -13,7 +13,7 @@ from cadlib.cli import build_parser
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ["cad-new", "cad-apply", "cad-build", "cad-review", "cad-toolchain"]
 # Mentioned on purpose as "arrives in a later milestone".
-FUTURE = {("toolchain", "upgrade"): "M8", ("preview", ""): "M5", ("serve", ""): "M6"}
+FUTURE = {("toolchain", "upgrade"): "M8"}
 CAD_CMD_RE = re.compile(r"`cad ([a-z-]+)(?: ([a-z-]+))?")
 
 

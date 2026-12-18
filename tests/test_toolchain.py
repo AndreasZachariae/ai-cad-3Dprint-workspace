@@ -170,7 +170,10 @@ def test_repo_lock_matches_repo_pins() -> None:
     """The committed lock agrees with pyproject.toml and devcontainer.json."""
     lock = toolchain.read_lock()
     assert lock["python"] == toolchain.pyproject_pins()
-    assert lock["vscode_extensions"] == toolchain.devcontainer_extension_pins()
+    pins = toolchain.devcontainer_extension_pins()
+    assert lock["vscode_extensions"] == {e: pins[e] for e in toolchain.TOOLCHAIN_EXTENSIONS}
+    for ext, package in toolchain.TOOLCHAIN_EXTENSIONS.items():
+        assert lock["vscode_extensions"][ext] == lock["python"][package]
     assert lock["mcp"]["version"] == lock["python"]["build123d-mcp"]
     assert lock["mcp"]["build123d"] == lock["python"]["build123d"]
 
@@ -197,3 +200,29 @@ def test_vscode_activation_error_reads_newest_exthost_log(
     )
     assert toolchain.vscode_activation_error(ext).startswith("Error [ERR_REQUIRE_ESM]")
     assert toolchain.vscode_activation_error("other.extension") is None
+
+
+def test_check_extensions_matches_ocp_and_editor_pins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dc = tmp_path / "devcontainer.json"
+    dc.write_text(
+        '{ "extensions": ["bernhard-42.ocp-cad-viewer@4.4.0", "a.editor@1.0.0", "b.unpinned"] }'
+    )
+    monkeypatch.setattr(toolchain, "DEVCONTAINER", dc)
+    monkeypatch.setattr(toolchain, "VSCODE_LOGS_DIR", tmp_path / "logs")
+    ext_dir = tmp_path / "extensions"
+    for name in ("bernhard-42.ocp-cad-viewer-4.4.0", "a.editor-0.9.0-linux-x64"):
+        (ext_dir / name).mkdir(parents=True)
+    monkeypatch.setattr(toolchain, "VSCODE_EXTENSIONS_DIR", ext_dir)
+    monkeypatch.setattr(
+        toolchain, "installed_version", lambda name: {"ocp-vscode": "4.4.1"}.get(name)
+    )
+    lock = {"vscode_extensions": {"bernhard-42.ocp-cad-viewer": "4.4.0"}}
+    checks = {c.message: c.status for c in toolchain.check_extensions(lock)}
+    assert checks["VS Code extension bernhard-42.ocp-cad-viewer 4.4.0"] == "ok"
+    assert checks["bernhard-42.ocp-cad-viewer 4.4.0 does not match ocp-vscode 4.4.1"] == "FAIL"
+    assert checks["VS Code extension a.editor 0.9.0 installed, devcontainer.json pins 1.0.0"] == (
+        "FAIL"
+    )
+    assert not any("b.unpinned" in m for m in checks)

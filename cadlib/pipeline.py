@@ -21,6 +21,7 @@ import linecache
 import sys
 import time
 import traceback
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -425,24 +426,7 @@ def _run(project, mode, overrides, views, render, drawings, report, stage) -> No
     report["project"].update(name=pf.name, status=pf.status)
     report["print"] = pf.print.model_dump()
 
-    mats, printers, rules = config.materials(), config.printers(), config.print_rules()
-    if pf.print.material not in mats.materials:
-        raise StageError(
-            simple_error(
-                "project",
-                f"unknown material {pf.print.material!r} (config/materials.yaml)",
-                project.yaml_path,
-            )
-        )
-    if pf.print.printer != "auto" and pf.print.printer not in printers.printers:
-        raise StageError(
-            simple_error(
-                "project",
-                f"unknown printer {pf.print.printer!r} (config/printers.yaml)",
-                project.yaml_path,
-            )
-        )
-    material = mats.materials[pf.print.material]
+    material, printers, rules = print_config(project, pf)
     report["material"] = {
         "id": material.id,
         "name": material.name,
@@ -497,8 +481,6 @@ def _run(project, mode, overrides, views, render, drawings, report, stage) -> No
     # Per part: validity, orientation, printer, printability.
     t0 = time.perf_counter()
     max_overhang = material.max_overhang_deg.value
-    rank = {pid: i for i, pid in enumerate(printers.selection_order)}
-    pick = printability.printer_for_size(material.id, pf.print.printer)
     an = rules.analysis
     part_info, placed, meshes, placed_meshes, overhang_faces, volumes = [], {}, {}, {}, {}, {}
     rotations: dict[str, tuple[float, float, float]] = {}
@@ -506,34 +488,12 @@ def _run(project, mode, overrides, views, render, drawings, report, stage) -> No
     for name, shape in parts.items():
         valid, vinfo = printability.validity(name, shape, name in pf.print.allow_multiple_solids)
         check_results.append(valid)
-        volume = sum(s.volume for s in shape.solids())
-        mesh = meshlib.mesh_shape(shape, an.mesh_tolerance_mm, an.mesh_angular_tolerance_deg)
-        meshes[name] = mesh
-        spec = pf.print.orientation.get(name, "auto")
-        part_loads = [ev for ev in evaluated if ev.case.part == name and not ev.error]
-
-        def scorer(rotation, part_loads=part_loads):
-            return [(ev.case.name, *_util_limit(ev, material, rotation)) for ev in part_loads]
-
-        orient = orientlib.choose(
-            mesh,
-            spec,
-            max_overhang,
-            an.bed_tolerance_mm,
-            pick,
-            rank,
-            loads=scorer if part_loads else None,
-            part_volume=volume,
-        )
+        pl = place_part(name, shape, pf, material, printers, rules, evaluated)
+        orient, volume, choice, over = pl.orient, pl.volume_mm3, pl.choice, pl.overhang
+        meshes[name], placed[name], placed_meshes[name] = pl.mesh, pl.placed, pl.placed_mesh
+        pmesh, print_size = pl.placed_mesh, pl.print_size
         rotations[name] = orient.rotation_deg
-        location = orientlib.placement(shape, orient.rotation_deg)
-        placed[name] = shape.moved(location)
-        pmesh = mesh.transformed(meshlib.location_matrix(location))
-        placed_meshes[name] = pmesh
-        pbox = placed[name].bounding_box()
-        print_size = (pbox.size.X, pbox.size.Y, pbox.size.Z)
-        choice = printability.select_printer(print_size, material.id, pf.print.printer)
-        volumes[name] = printers.printers[choice.printer].volume_mm if choice.printer else None
+        volumes[name] = pl.printer_volume
         check_results.append(
             checklib.CheckResult(
                 f"fits_printer:{name}",
@@ -545,7 +505,6 @@ def _run(project, mode, overrides, views, render, drawings, report, stage) -> No
                 choice.as_dict(),
             )
         )
-        over = meshlib.overhangs(pmesh, max_overhang, an.bed_tolerance_mm)
         overhang_faces[name] = over.face_ids
         check_results.append(
             _check_guard(
@@ -683,7 +642,7 @@ def _run(project, mode, overrides, views, render, drawings, report, stage) -> No
         if previous.get("drawings"):
             report["drawings"] = previous["drawings"]
 
-    refs, ref_warnings = _load_refs(project) if mode in ("build", "render") else ({}, [])
+    refs, ref_warnings = load_refs(project) if mode in ("build", "render") else ({}, [])
     report["build"]["warnings"] += ref_warnings
 
     if mode == "build":
@@ -737,6 +696,106 @@ def _util_limit(ev, material, rotation) -> tuple[float, float, float]:
     return util, ev.limit, cos_z
 
 
+# --- print placement (shared by the build and the OCP preview) ------------------------
+
+
+def print_config(project: Project, pf: ProjectFile):
+    """(material, printers config, print rules) for the project; StageError if unknown."""
+    mats, printers, rules = config.materials(), config.printers(), config.print_rules()
+    if pf.print.material not in mats.materials:
+        raise StageError(
+            simple_error(
+                "project",
+                f"unknown material {pf.print.material!r} (config/materials.yaml)",
+                project.yaml_path,
+            )
+        )
+    if pf.print.printer != "auto" and pf.print.printer not in printers.printers:
+        raise StageError(
+            simple_error(
+                "project",
+                f"unknown printer {pf.print.printer!r} (config/printers.yaml)",
+                project.yaml_path,
+            )
+        )
+    return mats.materials[pf.print.material], printers, rules
+
+
+@dataclass
+class Placement:
+    """One part in print orientation: what the build reports and the preview shows."""
+
+    orient: orientlib.Orientation
+    placed: Any  # the shape in print orientation, standing on z = 0
+    mesh: meshlib.Mesh  # design orientation
+    placed_mesh: meshlib.Mesh
+    print_size: tuple[float, float, float]
+    choice: printability.PrinterChoice
+    printer_volume: tuple[float, float, float] | None  # build volume of the chosen printer
+    overhang: meshlib.OverhangResult
+    volume_mm3: float
+
+
+def place_part(name, shape, pf: ProjectFile, material, printers, rules, evaluated) -> Placement:
+    """Orientation (spec or `auto`, scored by the part's load cases), printer, overhangs."""
+    an = rules.analysis
+    max_overhang = material.max_overhang_deg.value
+    rank = {pid: i for i, pid in enumerate(printers.selection_order)}
+    pick = printability.printer_for_size(material.id, pf.print.printer)
+    volume = sum(s.volume for s in shape.solids())
+    mesh = meshlib.mesh_shape(shape, an.mesh_tolerance_mm, an.mesh_angular_tolerance_deg)
+    part_loads = [ev for ev in evaluated if ev.case.part == name and not ev.error]
+
+    def scorer(rotation):
+        return [(ev.case.name, *_util_limit(ev, material, rotation)) for ev in part_loads]
+
+    orient = orientlib.choose(
+        mesh,
+        pf.print.orientation.get(name, "auto"),
+        max_overhang,
+        an.bed_tolerance_mm,
+        pick,
+        rank,
+        loads=scorer if part_loads else None,
+        part_volume=volume,
+    )
+    location = orientlib.placement(shape, orient.rotation_deg)
+    placed = shape.moved(location)
+    pmesh = mesh.transformed(meshlib.location_matrix(location))
+    pbox = placed.bounding_box()
+    print_size = (pbox.size.X, pbox.size.Y, pbox.size.Z)
+    choice = printability.select_printer(print_size, material.id, pf.print.printer)
+    return Placement(
+        orient=orient,
+        placed=placed,
+        mesh=mesh,
+        placed_mesh=pmesh,
+        print_size=print_size,
+        choice=choice,
+        printer_volume=printers.printers[choice.printer].volume_mm if choice.printer else None,
+        overhang=meshlib.overhangs(pmesh, max_overhang, an.bed_tolerance_mm),
+        volume_mm3=volume,
+    )
+
+
+def print_layout(
+    project: Project, pf: ProjectFile, module, instance, parts: dict[str, Any]
+) -> tuple[dict[str, Placement], list[str]]:
+    """Every part placed for printing, as `cad build` places it. Writes nothing."""
+    material, printers, rules = print_config(project, pf)
+    cases, warnings = run_analysis(module, instance, parts, project)
+    load_checks = {
+        r.id: (r.check if isinstance(r.check, LoadCheck) else None)
+        for r in pf.active_requirements()
+    }
+    evaluated = strengthlib.evaluate(cases, load_checks, material)
+    layout = {
+        name: place_part(name, shape, pf, material, printers, rules, evaluated)
+        for name, shape in parts.items()
+    }
+    return layout, warnings
+
+
 def _drawings(project, pf, module, instance, parts, part_info, material, rules, report, png):
     """SVG drawing per part; PNG previews in renders/ unless renders are off."""
     from cadlib import drawing as drawinglib
@@ -779,7 +838,7 @@ def _load_ref(project: Project, name: str):
     return load_ref(name, project.dir)
 
 
-def _load_refs(project: Project) -> tuple[dict[str, Any], list[str]]:
+def load_refs(project: Project) -> tuple[dict[str, Any], list[str]]:
     refs, warnings = {}, []
     for path in project.refs():
         suffix = path.suffix.lower()

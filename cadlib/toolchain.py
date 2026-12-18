@@ -51,6 +51,11 @@ MCP_SERVER = "build123d-mcp"
 # (OCP kernel and VTK; the renderer depends on VTK's EGL window).
 PY_TRANSITIVE = ("cadquery-ocp-novtk", "vtk")
 
+# VS Code extensions that belong to the toolchain lock, with the Python package whose version
+# they must equal (D-011, D-016). Every other `@version` pin in devcontainer.json is an editor
+# extension: `cad doctor` checks it against the pin, the lock does not record it (D-035).
+TOOLCHAIN_EXTENSIONS = {"bernhard-42.ocp-cad-viewer": "ocp-vscode"}
+
 # npm pins live here until webapp/frontend/package.json exists (M7), then there.
 NPM_PINS = {"three-cad-viewer": "5.2.2"}
 
@@ -444,7 +449,11 @@ def build_lock() -> dict:
         "python": dict(sorted(pins.items())),
         "python_transitive": {n: installed_version(n) for n in PY_TRANSITIVE},
         "npm": npm_pins(),
-        "vscode_extensions": devcontainer_extension_pins(),
+        "vscode_extensions": {
+            ext: version
+            for ext, version in devcontainer_extension_pins().items()
+            if ext in TOOLCHAIN_EXTENSIONS
+        },
         "mcp": {
             "server": MCP_SERVER,
             "version": pins[normalize(MCP_SERVER)],
@@ -593,6 +602,35 @@ def check_extensions(lock: dict) -> list[Check]:
             )
         else:
             checks.append(_ok(f"VS Code extension {ext} {locked}"))
+    for ext, package in TOOLCHAIN_EXTENSIONS.items():
+        installed = installed_vscode_extension(ext)
+        extension = installed if isinstance(installed, str) else pinned.get(ext)
+        library = installed_version(package)
+        if extension != library:
+            checks.append(
+                _fail(
+                    f"{ext} {extension} does not match {package} {library}",
+                    "both must equal the lock (Rebuild Container, uv sync --frozen)",
+                )
+            )
+        else:
+            checks.append(_ok(f"{ext} {extension} matches {package} {library}"))
+    for ext, version in pinned.items():
+        if ext in TOOLCHAIN_EXTENSIONS:
+            continue
+        installed = installed_vscode_extension(ext)
+        if installed is False:
+            checks.append(_skip(f"{ext} {version} (VS Code not attached, not checked)"))
+        elif installed != version:
+            checks.append(
+                _fail(
+                    f"VS Code extension {ext} {installed} installed, devcontainer.json pins "
+                    f"{version}",
+                    "Dev Containers: Rebuild Container",
+                )
+            )
+        else:
+            checks.append(_ok(f"VS Code extension {ext} {version}"))
     return checks
 
 

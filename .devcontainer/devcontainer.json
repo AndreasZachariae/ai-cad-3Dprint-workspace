@@ -51,12 +51,17 @@
   // and rebuild the container.
   "customizations": {
     "vscode": {
-      // OCP CAD Viewer must match ocp_vscode / ocp-viewer-core (toolchain.lock.json, D-011).
+      // Pinned versions that run on the host's VS Code 1.98 (decisions D-035); `cad doctor`
+      // checks them. OCP CAD Viewer must match ocp_vscode (toolchain.lock.json, D-011). Claude
+      // Code is not pinned: it follows the Claude Code CLI from the devcontainer feature.
+      // Task Buttons draws the status bar buttons (.vscode/settings.json → .vscode/tasks.json);
+      // 1.4.1 is its last release for VS Code < 1.107.
       "extensions": [
-        "ms-python.python",
-        "ms-python.vscode-pylance",
-        "charliermarsh.ruff",
-        "redhat.vscode-yaml",
+        "ms-python.python@2026.14.0",
+        "ms-python.vscode-pylance@2025.4.1",
+        "charliermarsh.ruff@2026.102.0",
+        "redhat.vscode-yaml@2.0.0",
+        "spencerwmiles.vscode-task-buttons@1.4.1",
         "anthropic.claude-code",
         "bernhard-42.ocp-cad-viewer@4.4.0"
       ],

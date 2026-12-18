@@ -632,3 +632,44 @@ Decision:
     applied.
 Consequences: Both projects stay in `projects/` with `status: in-progress`; the owner can
 archive them (`status: archived`) or keep them as real parts.
+
+## D-035 VS Code integration (2026-12-18)
+Context: Spec §12, M5. The host runs VS Code 1.98.2 and cannot be updated (D-016).
+Decision:
+- **Task Buttons** = `spencerwmiles.vscode-task-buttons` (verified on the Marketplace on
+  2026-12-18: display name "Task Buttons", ~74k installs). Its latest release 1.4.2 needs VS
+  Code ^1.107, so it is pinned at **1.4.1** (engine ^1.96.2), the last release for 1.98. It
+  runs `workbench.action.tasks.runTask` with the task label; the buttons are configured in
+  `.vscode/settings.json` (`VsCodeTaskButtons.tasks`). Labels use codicons (`$(play) Web UI`,
+  `$(tools) Build`, `$(eye) Preview`, `$(pulse) Doctor`) instead of the spec's emojis: they
+  follow the theme color like the rest of the status bar.
+- `.vscode/tasks.json`: `CAD: Web UI | Build | Preview | Doctor`, shell tasks calling `cad`.
+  Build and Preview pass `${fileDirname}`; `cadlib.project.resolve` walks up to the project,
+  so any file inside a project works. VS Code refuses to start them when no editor is active
+  (it cannot resolve the variable); that is acceptable and documented in the README.
+- `cad serve` exists as a placeholder that explains that the web UI arrives in M6 (exit 2),
+  so the Web UI button is wired now and M6 only fills in the command.
+- **Preview** (`cadlib.preview`, `cad preview`): runs model.py like the build but writes
+  nothing to `output/`, and shows the same tree as the web scene (`tessellate.scene_groups`,
+  split out of `build_scene`): `design` (parts + ghosted refs) and `print` (each part in its
+  print orientation on its printer's bed, build volume, overhangs). Both groups are shown at
+  once, so the print group starts beside the design along +X. The orientation and printer
+  come from `pipeline.place_part`, extracted from `_run` and used by both, so the preview
+  cannot disagree with `cad build` (test: all four golden examples). The viewer must be open;
+  `OcpCadViewer.advanced.autostartTriggers` gets `from cadlib.preview import`, so opening any
+  model.py opens it. Without a viewer the preview says how to open it (exit 2). ocp_vscode's
+  own messages go to stderr, so `cad preview --json` stays parseable.
+- **Pinned extensions** (`devcontainer.json`): the versions installed and working on 1.98.2:
+  Python 2026.14.0, Pylance 2025.4.1, Ruff 2026.102.0, YAML 2.0.0, Task Buttons 1.4.1, OCP CAD
+  Viewer 4.4.0. Claude Code stays unpinned: it should follow the Claude Code CLI that the
+  devcontainer feature installs. Only OCP CAD Viewer is in `toolchain.lock.json`
+  (`toolchain.TOOLCHAIN_EXTENSIONS`, it must equal ocp_vscode); the others are editor tools,
+  so `cad doctor` checks them against the pin in devcontainer.json, not against the lock.
+  `cad doctor` also checks the OCP extension against the installed ocp_vscode directly.
+- Workspace settings: venv interpreter, Ruff from the venv (`ruff.importStrategy:
+  fromEnvironment`, the version uv.lock pins) with format on save, `**/output/**` out of
+  search, viewer theme dark, Z up, XY grid, camera `CENTER` (keeps the view angle between runs).
+  The viewer has no unit setting; everything is mm by convention (build123d, printers.yaml).
+Consequences: Upgrading the host VS Code allows newer extension pins; change them in
+devcontainer.json and rebuild. The README screenshot has to come from the owner: Claude cannot
+capture the VS Code window.

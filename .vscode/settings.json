@@ -1,0 +1,59 @@
+// Workspace settings (spec §12, decisions D-035).
+{
+  // Python: the container venv (uv, pyproject.toml + uv.lock). PATH already has /opt/venv/bin.
+  "python.defaultInterpreterPath": "/opt/venv/bin/python",
+  "python.terminal.activateEnvironment": false,
+
+  // Ruff from the venv (the version uv.lock pins), so the editor formats exactly like `ruff`.
+  "ruff.importStrategy": "fromEnvironment",
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
+    "editor.rulers": [100]
+  },
+
+  // Generated files: keep them out of search results (scene.json is one huge line).
+  "search.exclude": {
+    "**/output/**": true
+  },
+
+  // OCP CAD Viewer: dark theme, Z up, grid on the bed plane (units are mm throughout:
+  // build123d models, the grid labels and the bed sizes from config/printers.yaml).
+  // Opening a model.py starts the viewer (its `__main__` block imports cadlib.preview).
+  "OcpCadViewer.view.theme": "dark",
+  "OcpCadViewer.view.up": "Z",
+  "OcpCadViewer.view.grid_XY": true,
+  "OcpCadViewer.view.reset_camera": "CENTER",
+  "OcpCadViewer.advanced.autostartTriggers": [
+    "from ocp_vscode import",
+    "import ocp_vscode",
+    "from ocp_viewer_core.viewer import",
+    "import ocp_viewer_core.viewer",
+    "from cadlib.preview import"
+  ],
+
+  // Status bar buttons (Task Buttons) → tasks in .vscode/tasks.json.
+  "VsCodeTaskButtons.showCounter": false,
+  "VsCodeTaskButtons.tasks": [
+    {
+      "label": "$(play) Web UI",
+      "task": "CAD: Web UI",
+      "tooltip": "Start the web UI (cad serve)"
+    },
+    {
+      "label": "$(tools) Build",
+      "task": "CAD: Build",
+      "tooltip": "cad build for the project of the active file"
+    },
+    {
+      "label": "$(eye) Preview",
+      "task": "CAD: Preview",
+      "tooltip": "Show the project of the active file in OCP CAD Viewer"
+    },
+    {
+      "label": "$(pulse) Doctor",
+      "task": "CAD: Doctor",
+      "tooltip": "cad doctor: check the toolchain"
+    }
+  ]
+}

@@ -6,7 +6,8 @@ Every project command prints a short summary, or JSON with `--json`.
 
 Exit codes: 0 ok · 1 checks failed (error severity) · 2 build failed or bad usage.
 `cad request` and `cad changelog` support the Claude workflow (M4, spec §10).
-`cad preview` and `cad serve` arrive in M5/M6, `cad toolchain upgrade` in M8.
+`cad preview` shows a project in OCP CAD Viewer (M5, spec §12). `cad serve` is a placeholder
+until the web app (M6); `cad toolchain upgrade` arrives in M8.
 """
 
 from __future__ import annotations
@@ -162,6 +163,37 @@ def cmd_report(args: argparse.Namespace) -> int:
         print(report.summary_text(data))
         print(f"  wrote {project.report_md}")
     return _exit_code(data)
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    from cadlib import params
+    from cadlib.preview import PreviewError, preview
+
+    overrides = params.parse_cli_overrides(args.param or [])
+    try:
+        result = preview(
+            args.project, refs=not args.no_refs, bed=not args.no_bed, overrides=overrides
+        )
+    except PreviewError as exc:
+        if args.json:
+            _print_json({"error": str(exc)})
+        else:
+            print(f"error: {exc}", file=sys.stderr)
+        return EXIT_FAILED
+    if args.json:
+        _print_json(result.as_dict())
+    else:
+        print(result.summary())
+    return EXIT_OK
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    print(
+        "The web UI arrives in M6 (setup/milestones/M6-web-backend.md); `cad serve` will then "
+        f"start it on port {args.port}. Until then use the chat and `cad build`.",
+        file=sys.stderr,
+    )
+    return EXIT_FAILED
 
 
 def cmd_request(args: argparse.Namespace) -> int:
@@ -327,6 +359,15 @@ def build_parser() -> argparse.ArgumentParser:
     r = project_cmd("render", "PNG renders from the existing output/ STEP files")
     r.add_argument("--views", help="comma list of iso,front,top,right,print,assembly (default all)")
     project_cmd("report", "regenerate report.md from output/report.json", timeout=False)
+    pv = project_cmd("preview", "show the project in OCP CAD Viewer (VS Code)", timeout=False)
+    pv.add_argument(
+        "--param", action="append", metavar="NAME=VALUE", help="override a parameter (repeatable)"
+    )
+    pv.add_argument("--no-bed", action="store_true", help="design view only, no print layout")
+    pv.add_argument("--no-refs", action="store_true", help="hide the reference geometry")
+    serve = sub.add_parser("serve", help="start the web UI (arrives in M6)")
+    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--dev", action="store_true", help="with the Vite dev server")
     lst = sub.add_parser("list", help="projects with status and check summary")
     lst.add_argument("--examples", action="store_true", help="include examples/")
     lst.add_argument("--json", action="store_true")
@@ -386,6 +427,8 @@ COMMANDS = {
     "check": cmd_check,
     "render": cmd_render,
     "report": cmd_report,
+    "preview": cmd_preview,
+    "serve": cmd_serve,
     "list": cmd_list,
     "request": cmd_request,
     "changelog": cmd_changelog,

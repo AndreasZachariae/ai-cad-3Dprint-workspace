@@ -45,16 +45,20 @@ def _labeled(shape, label: str, color: str, alpha: float = 1.0):
     return shape
 
 
-def build_scene(
+def scene_groups(
     parts: dict[str, Any],
     placed: dict[str, Any],
     overhang_faces: dict[str, list[int]],
     printer_volumes: dict[str, tuple[float, float, float] | None],
     refs: dict[str, Any],
-) -> dict[str, Any]:
-    """Scene dict (protocol 3). `placed` holds the parts in print orientation."""
+    print_x0: float = 0.0,
+):
+    """The `design` and `print` compounds (labels and colors set), see the module doc.
+
+    Shared by the web scene and the OCP CAD Viewer preview (`cadlib.preview`), which shows
+    both groups at once and therefore starts the print group at `print_x0`.
+    """
     from build123d import Box, Compound, Pos
-    from ocp_tessellate.convert import export_three_cad_viewer_js
 
     design_children = [_labeled(s, n, part_color(i)) for i, (n, s) in enumerate(parts.items())]
     if refs:
@@ -63,7 +67,7 @@ def build_scene(
     design = Compound(label="design", children=design_children)
 
     print_children = []
-    x = 0.0
+    x = print_x0
     for i, (name, shape) in enumerate(placed.items()):
         volume = printer_volumes.get(name)
         width = volume[0] if volume else shape.bounding_box().size.X
@@ -81,7 +85,20 @@ def build_scene(
         print_children.append(Compound(label=name, children=group))
         x += width + GAP_MM
     printing = Compound(label="print", children=print_children)
+    return design, printing
 
+
+def build_scene(
+    parts: dict[str, Any],
+    placed: dict[str, Any],
+    overhang_faces: dict[str, list[int]],
+    printer_volumes: dict[str, tuple[float, float, float] | None],
+    refs: dict[str, Any],
+) -> dict[str, Any]:
+    """Scene dict (protocol 3). `placed` holds the parts in print orientation."""
+    from ocp_tessellate.convert import export_three_cad_viewer_js
+
+    design, printing = scene_groups(parts, placed, overhang_faces, printer_volumes, refs)
     text = export_three_cad_viewer_js(None, design, printing, names=["design", "print"])
     return json.loads(text)
 

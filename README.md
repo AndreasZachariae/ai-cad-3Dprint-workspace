@@ -8,7 +8,8 @@ parametric build123d script and runs a build → render → measure → check �
 until the requirements are met. The outputs are print-ready STL, editable STEP, a
 technical drawing (SVG) and a report.
 
-> **Status:** under construction (milestone M2). See `setup/spec.md` for the full design.
+> **Status:** under construction (milestone M5: VS Code integration). See `setup/spec.md`
+> for the full design.
 
 ## Host requirements
 
@@ -96,6 +97,43 @@ Add `--json` for machine-readable output. Exit codes: 0 ok, 1 checks failed, 2 b
 
 Printers, materials and print rules are in `config/` and can be edited. Material values come
 from the Bambu Lab data sheets (each value has its source).
+
+## Working in VS Code
+
+After **Reopen in Container**, the status bar has four buttons
+(the Task Buttons extension runs the tasks in `.vscode/tasks.json`):
+
+| Button | Runs | Acts on |
+|---|---|---|
+| **Web UI** | `cad serve` | the web app (arrives in M6; until then it says so) |
+| **Build** | `cad build <project>` | the project of the active editor file |
+| **Preview** | `cad preview <project>` | the project of the active editor file |
+| **Doctor** | `cad doctor` | the toolchain |
+
+"The project of the active file" means any file inside `projects/<slug>/` or
+`examples/<name>/`: `model.py`, `project.yaml`, `report.md`, a render in `output/`, ...
+With no file open (or a file outside a project), Build and Preview stop with a short error.
+**Ctrl+Shift+B** also runs Build, and **Tasks: Run Task** lists all four.
+
+**3D preview (OCP CAD Viewer).** Opening a `model.py` opens the viewer by itself. Then
+either press **Preview**, or run the file (**Run Python File**, ▷ at the top right): its
+`if __name__ == "__main__":` block calls `cadlib.preview.show_project(__file__)`. The viewer
+shows two groups, which you can switch on and off in its tree:
+
+- `design`: the parts as assembled, and the reference geometry from `input/refs/` ghosted;
+- `print`: each part in the print orientation `cad build` chooses, on the bed of its
+  printer, with the build volume and overhangs (red); beside the design.
+
+The preview runs `model.py` with the parameters from `project.yaml` and writes nothing.
+`cad preview <project> --param width=60 --no-bed --no-refs` works from a terminal too.
+
+Settings that come with the workspace (`.vscode/settings.json`): the container venv as
+interpreter, Ruff formatting on save (the same Ruff version as the CLI), dark viewer theme
+with a grid on the bed plane (all units are mm). Extension versions are pinned in
+`.devcontainer/devcontainer.json` (they must run on VS Code 1.98), and `cad doctor` checks them,
+including that OCP CAD Viewer matches the `ocp_vscode` library.
+
+<!-- Screenshot of the status bar buttons and the viewer: setup/m5-evidence/vscode.png (owner). -->
 
 ## Safety rules for Claude
 

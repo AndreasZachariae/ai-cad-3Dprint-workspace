@@ -15,9 +15,9 @@ Golden rule: **files on disk are the only state.** The VS Code chat and the web 
 write the same project files. There is no database and no hidden state: what is not in a
 file did not happen.
 
-Build status: M0–M3 are complete. **M4 (Claude workflow) is implemented and waits for the
-owner's review** (D-031 to D-034). Next: M5 (VS Code integration). Milestones:
-`setup/milestones/`.
+Build status: M0–M3 are complete. **M4 (Claude workflow) and M5 (VS Code integration) are
+implemented and wait for the owner's review** (D-031 to D-035). Next: M6 (web backend).
+Milestones: `setup/milestones/`.
 
 ## 2. Projects
 
@@ -48,9 +48,10 @@ projects/<slug>/
 
 ## 3. The feedback loop and the `cad` CLI
 
-`cad new | build | check | render | report | list | request | changelog | doctor | toolchain`.
+`cad new | build | check | render | report | preview | list | request | changelog | doctor | toolchain`.
 Project commands take a slug or a path; add `--json` for machine output. `cad build` exit
 codes: **0** all good, **1** checks failed (error severity), **2** build failed.
+`cad preview <slug>` shows the model in the owner's OCP CAD Viewer (if open) and writes nothing.
 
 Workflow skills: `/cad-new`, `/cad-apply`, `/cad-build`, `/cad-review`, `/cad-toolchain`
 (`.claude/skills/`). One **iteration** = one feedback loop = one commit:

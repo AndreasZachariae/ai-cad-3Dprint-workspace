@@ -1,0 +1,50 @@
+// CAD tasks (spec §12). The status bar buttons (Task Buttons, .vscode/settings.json) run
+// them; so do Ctrl+Shift+B (Build) and "Tasks: Run Task".
+// Build and Preview act on the project of the active editor: any file inside
+// projects/<slug>/ or examples/<name>/ (model.py, project.yaml, report.md, a render, ...).
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CAD: Web UI",
+      "detail": "cad serve (web app on port 8765)",
+      "type": "shell",
+      "command": "cad",
+      "args": ["serve"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "CAD: Build",
+      "detail": "cad build for the project of the active file",
+      "type": "shell",
+      "command": "cad",
+      "args": ["build", "${fileDirname}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "CAD: Preview",
+      "detail": "cad preview: parts, refs and print bed in OCP CAD Viewer",
+      "type": "shell",
+      "command": "cad",
+      "args": ["preview", "${fileDirname}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "CAD: Doctor",
+      "detail": "cad doctor: toolchain against toolchain.lock.json",
+      "type": "shell",
+      "command": "cad",
+      "args": ["doctor"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    }
+  ]
+}
