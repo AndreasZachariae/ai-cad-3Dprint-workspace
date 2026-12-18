@@ -195,7 +195,7 @@ def check_slug(slug: str) -> None:
         )
 
 
-# --- requests/<ts>-<slug>.md front matter (the mechanism arrives in M4) -----------
+# --- requests/<ts>-<slug>.md front matter (cadlib.requests, M4) ---------------------
 
 
 class RequestMeta(_Model):
@@ -203,4 +203,5 @@ class RequestMeta(_Model):
     source: Literal["web", "chat"] = "chat"
     summary: str = ""
     created: dt.datetime | None = None
-    result: str = ""
+    iteration: int | None = None  # the changelog iteration that handled it
+    result: str = ""  # what was changed, or why not

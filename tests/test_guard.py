@@ -282,3 +282,39 @@ def test_hook_ignores_other_tools() -> None:
         timeout=30,
     )
     assert result.returncode == 0
+
+
+# --------------------------------------------------------------------------- M4 workflow
+
+# Commands the cad-* skills run (spec §10.3). The guard must never block these.
+WORKFLOW_ALLOWED = [
+    "cad new demo-2 --from-inbox --name 'Demo two' --purpose 'A clip'",
+    "cad build demo --json",
+    "cad request list demo --json",
+    "cad request done demo 2026-12-18T1430-x.md --result 'Added a slot.'",
+    "cad changelog demo --summary 'Second slot' --rounds 2 --note 'slot 6.4 mm'",
+    "git add projects/demo && git commit -m 'demo: iter 2 — Second slot'",
+    'git commit -m "wip: demo: iter 3 — Hook" -m "Open: R2 violated after 5 rounds"',
+    "git add projects/demo\ngit commit -F /tmp/msg.txt",
+    "rm -f projects/demo/output/demo.stl",
+    "rm -rf projects/demo/output/renders",
+    "mv inbox/photo.jpg projects/demo/input/images/",
+]
+
+# Ways the workflow could go wrong: removing or moving project content, or pushing.
+WORKFLOW_BLOCKED = [
+    "git rm -r projects/demo",
+    "rm -rf projects/demo/requests",
+    "mv projects/demo projects/demo-old",
+    "git add projects/demo && git commit -m 'demo: iter 2' && git push",
+]
+
+
+@pytest.mark.parametrize("command", WORKFLOW_ALLOWED)
+def test_workflow_commands_are_allowed(command: str, root: Path) -> None:
+    assert run(command, root) is None
+
+
+@pytest.mark.parametrize("command", WORKFLOW_BLOCKED)
+def test_workflow_misuse_is_blocked(command: str, root: Path) -> None:
+    assert run(command, root) is not None

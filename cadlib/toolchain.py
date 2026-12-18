@@ -455,7 +455,7 @@ def build_lock() -> dict:
         "docs": docs_state(),
         "golden_regression": previous.get(
             "golden_regression",
-            {"date": None, "result": "not run: the golden examples arrive in M4"},
+            {"date": None, "result": "not run yet: `cad toolchain golden`"},
         ),
     }
 
@@ -464,6 +464,39 @@ def write_lock() -> Path:
     LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
     LOCK_PATH.write_text(json.dumps(build_lock(), indent=2) + "\n")
     return LOCK_PATH
+
+
+def run_golden(log: Callable[[str], None] = print, record: bool = True) -> bool:
+    """Build every golden example against expected.json (spec §7.3, §15) and record it.
+
+    Runs the pytest golden test in a subprocess. Only the lock's `golden_regression` entry
+    changes; pins, hashes and docs are left as they are.
+    """
+    import subprocess
+
+    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+           "tests/test_build.py::test_golden_example"]  # fmt: skip
+    log("$ " + " ".join(cmd[2:]))
+    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=900)
+    lines = [line for line in result.stdout.splitlines() if line.strip()]
+    tail = lines[-1] if lines else result.stderr.strip()[-200:]
+    passed = result.returncode == 0
+    examples = sorted(p.parent.name for p in (ROOT / "examples").glob("*/expected.json"))
+    if not passed:
+        for line in lines[-30:]:
+            log(line)
+    log(f"golden regression {'passed' if passed else 'FAILED'}: {tail.strip('= ')}")
+    if record and LOCK_PATH.is_file():
+        lock = read_lock()
+        lock["golden_regression"] = {
+            "date": dt.date.today().isoformat(),
+            "result": tail.strip("= ") if passed else f"FAILED: {tail.strip('= ')}",
+            "examples": examples,
+            "build123d": installed_version("build123d"),
+        }
+        LOCK_PATH.write_text(json.dumps(lock, indent=2) + "\n")
+        log(f"recorded in {LOCK_PATH.relative_to(ROOT)}")
+    return passed
 
 
 # --------------------------------------------------------------------------- doctor

@@ -5,6 +5,7 @@ file inside it (e.g. `cad build examples/mounting-plate`, `cad build ${fileDirna
 Every project command prints a short summary, or JSON with `--json`.
 
 Exit codes: 0 ok · 1 checks failed (error severity) · 2 build failed or bad usage.
+`cad request` and `cad changelog` support the Claude workflow (M4, spec §10).
 `cad preview` and `cad serve` arrive in M5/M6, `cad toolchain upgrade` in M8.
 """
 
@@ -49,6 +50,8 @@ def _toolchain(args: argparse.Namespace) -> int:
         toolchain.install_skills()
         print("Skills installed. Run `cad toolchain lock` to record them, then `cad doctor`.")
         return 0
+    if args.action == "golden":
+        return 0 if toolchain.run_golden(record=not args.no_record) else 1
     if args.action == "lock":
         path = toolchain.write_lock()
         print(f"Wrote {path.relative_to(toolchain.ROOT)}. Run `cad doctor` to verify.")
@@ -161,6 +164,65 @@ def cmd_report(args: argparse.Namespace) -> int:
     return _exit_code(data)
 
 
+def cmd_request(args: argparse.Namespace) -> int:
+    from cadlib import requests
+
+    project = _project(args.project)
+    if args.action == "add":
+        body = args.body or ""
+        if args.body_file:
+            body = open(args.body_file, encoding="utf-8").read()  # noqa: SIM115
+        request = requests.create_request(project, args.summary, body, source=args.source)
+        if args.json:
+            _print_json(request.to_dict())
+        else:
+            print(f"Created {request.path}")
+        return EXIT_OK
+    if args.action == "done":
+        request = requests.mark_done(project, args.file, args.result, args.iteration)
+        if args.json:
+            _print_json(request.to_dict())
+        else:
+            print(f"Marked done (iter {request.meta.iteration}): {request.path}")
+        return EXIT_OK
+    # list
+    found = requests.list_requests(project, None if args.all else "pending")
+    if args.json:
+        _print_json([r.to_dict() for r in found])
+        return EXIT_OK
+    if not found:
+        print("no pending requests" if not args.all else "no requests")
+        return EXIT_OK
+    for r in found:
+        print(f"{r.meta.status:<8} {r.meta.source:<5} {r.name}  {r.meta.summary}")
+        if args.all and r.meta.result:
+            print(f"{'':15}→ iter {r.meta.iteration}: {r.meta.result}")
+    return EXIT_OK
+
+
+def cmd_changelog(args: argparse.Namespace) -> int:
+    from cadlib import changelog
+
+    project = _project(args.project)
+    entry = changelog.add_entry(
+        project,
+        args.summary,
+        args.note or [],
+        rounds=args.rounds,
+        wip=args.wip,
+        force=args.force,
+    )
+    if args.json:
+        print(changelog.to_json(entry))
+        return EXIT_OK
+    for problem in entry.problems:
+        print(f"warning (forced): {problem}", file=sys.stderr)
+    print(f"Wrote iter {entry.iteration} to {entry.path}")
+    print("Commit message:")
+    print(entry.message)
+    return EXIT_OK
+
+
 def _list_entry(project) -> dict[str, Any]:
     from cadlib import build
     from cadlib.project import ProjectError
@@ -171,6 +233,13 @@ def _list_entry(project) -> dict[str, Any]:
         entry.update(name=pf.name, status=pf.status, material=pf.print.material)
     except ProjectError as exc:
         entry.update(name="?", status="invalid", error=str(exc))
+    try:
+        from cadlib.requests import list_requests
+
+        entry["pending_requests"] = len(list_requests(project, "pending"))
+    except ProjectError as exc:
+        entry["pending_requests"] = None
+        entry.setdefault("error", str(exc))
     data = build.read_report(project)
     if data is None:
         entry["build"] = "never"
@@ -199,7 +268,9 @@ def cmd_list(args: argparse.Namespace) -> int:
     if not entries:
         print("no projects yet; create one with `cad new <slug>`")
         return EXIT_OK
-    rows = [("slug", "status", "build", "checks ✔/⚠/✖", "requirements met/viol/?", "name")]
+    rows = [
+        ("slug", "status", "build", "checks ✔/⚠/✖", "requirements met/viol/?", "requests", "name")
+    ]
     for e in entries:
         c, r = e.get("checks"), e.get("requirements")
         rows.append(
@@ -212,6 +283,7 @@ def cmd_list(args: argparse.Namespace) -> int:
                 f"{r.get('unverifiable', 0) + r.get('open', 0)}"
                 if r
                 else "–",
+                f"{e['pending_requests']} pending" if e.get("pending_requests") else "–",
                 e["name"],
             )
         )
@@ -259,6 +331,39 @@ def build_parser() -> argparse.ArgumentParser:
     lst.add_argument("--examples", action="store_true", help="include examples/")
     lst.add_argument("--json", action="store_true")
 
+    req = sub.add_parser("request", help="change requests in projects/<slug>/requests/")
+    req_sub = req.add_subparsers(dest="action", required=True)
+    r_add = req_sub.add_parser("add", help="write a new pending request")
+    r_add.add_argument("project", help="slug, project folder, or a file inside it")
+    r_add.add_argument("summary", help="one-line summary")
+    r_add.add_argument("--body", help="the request in the owner's words")
+    r_add.add_argument("--body-file", help="read the body from a file")
+    r_add.add_argument("--source", choices=["chat", "web"], default="chat")
+    r_add.add_argument("--json", action="store_true")
+    r_list = req_sub.add_parser("list", help="pending requests (oldest first)")
+    r_list.add_argument("project", help="slug, project folder, or a file inside it")
+    r_list.add_argument("--all", action="store_true", help="include done requests")
+    r_list.add_argument("--json", action="store_true")
+    r_done = req_sub.add_parser("done", help="mark a request done with a result summary")
+    r_done.add_argument("project", help="slug, project folder, or a file inside it")
+    r_done.add_argument("file", help="request file name (or a unique prefix)")
+    r_done.add_argument("--result", required=True, help="what was changed, or why not")
+    r_done.add_argument(
+        "--iteration", type=int, help="handling iteration (default: the next changelog iter)"
+    )
+    r_done.add_argument("--json", action="store_true")
+
+    cl = sub.add_parser(
+        "changelog", help="write the iteration's changelog entry and print the commit message"
+    )
+    cl.add_argument("project", help="slug, project folder, or a file inside it")
+    cl.add_argument("--summary", required=True, help="one line; also the commit summary")
+    cl.add_argument("--note", action="append", help="a bullet for the entry (repeatable)")
+    cl.add_argument("--rounds", type=int, help="build rounds used in this iteration (1-5)")
+    cl.add_argument("--wip", action="store_true", help="stopped after 5 rounds with open points")
+    cl.add_argument("--force", action="store_true", help="write even if the report is stale")
+    cl.add_argument("--json", action="store_true")
+
     doctor = sub.add_parser("doctor", help="verify the toolchain against toolchain.lock.json")
     doctor.add_argument("--quiet", action="store_true", help="print problems only")
 
@@ -268,6 +373,10 @@ def build_parser() -> argparse.ArgumentParser:
     tool_sub.add_parser("docs", help="vendor offline docs for the installed versions (network)")
     tool_sub.add_parser("skills", help="install vendored skills and references (network)")
     tool_sub.add_parser("lock", help="record the current verified state in the lock file")
+    golden = tool_sub.add_parser(
+        "golden", help="build the golden examples against expected.json and record the result"
+    )
+    golden.add_argument("--no-record", action="store_true", help="do not update the lock file")
     return parser
 
 
@@ -278,6 +387,8 @@ COMMANDS = {
     "render": cmd_render,
     "report": cmd_report,
     "list": cmd_list,
+    "request": cmd_request,
+    "changelog": cmd_changelog,
 }
 
 

@@ -96,7 +96,14 @@
     }
   },
   "golden_regression": {
-    "date": null,
-    "result": "not run: the golden examples arrive in M4"
+    "date": "2026-12-18",
+    "result": "4 passed in 15.70s",
+    "examples": [
+      "adapter-from-step",
+      "box-with-lid",
+      "mounting-plate",
+      "shelf-bracket"
+    ],
+    "build123d": "0.13.0"
   }
 }
