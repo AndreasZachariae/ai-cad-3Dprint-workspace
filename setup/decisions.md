@@ -700,3 +700,7 @@ Update (owner review, 2026-12-19):
   container in between (no post-create, no server). The stall is on the host side (Dev
   Containers extension), which is not visible from inside. Next time: Dev Containers: Show
   Container Log, to find the step it waits on.
+Owner check (2026-12-19): after Reload Window the status bar shows Web UI, Build Model, Preview
+and Doctor and all four work; the preview shows the part once with the `printer` group; `cad
+doctor` passes. Screenshot: `setup/m5-evidence/vscode-preview.png` (its terminal still shows
+the doctor run from before the fix); `vscode.png` is the first layout (part twice).

@@ -129,7 +129,7 @@ The terminal lists each part's print orientation; `output/renders/<part>_print.p
 (after Build Model). The preview runs `model.py` with the parameters from `project.yaml` and
 writes nothing. From a terminal: `cad preview <project> --param width=60 --no-bed --no-refs`.
 
-<!-- Screenshot (owner): status bar buttons + the preview, setup/m5-evidence/vscode-preview.png. setup/m5-evidence/vscode.png shows the first M5 layout (part twice). -->
+![VS Code: status bar buttons (bottom), OCP CAD Viewer with the part and the printer group (right)](setup/m5-evidence/vscode-preview.png)
 
 Settings that come with the workspace (`.vscode/settings.json`): the container venv as
 interpreter, Ruff formatting on save (the same Ruff version as the CLI), dark viewer theme
