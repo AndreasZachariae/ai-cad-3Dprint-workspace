@@ -3,7 +3,7 @@
     "build123d-mcp": {
       "type": "stdio",
       "command": "uv",
-      "args": ["run", "--frozen", "build123d-mcp", "--allow-imports", "cadlib"],
+      "args": ["run", "--frozen", "--no-sync", "build123d-mcp", "--allow-imports", "cadlib"],
       "env": {
         "UV_PROJECT_ENVIRONMENT": "${UV_PROJECT_ENVIRONMENT:-/opt/venv}",
         "VTK_DEFAULT_OPENGL_WINDOW": "vtkEGLRenderWindow"

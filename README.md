@@ -105,7 +105,7 @@ After **Reopen in Container**, the status bar has four buttons
 
 | Button | Runs | Acts on |
 |---|---|---|
-| **Web UI** | `cad serve` | the web app (arrives in M6; until then it says so) |
+| **Web UI** | `cad serve` | the web app on port 8765 (backend now; the UI arrives in M7) |
 | **Build Model** | `cad build <project>` | the project of the active editor file |
 | **Preview** | `cad preview <project>` | the project of the active editor file |
 | **Doctor** | `cad doctor` | the toolchain |
@@ -136,6 +136,32 @@ interpreter, Ruff formatting on save (the same Ruff version as the CLI), dark vi
 with a grid on the bed plane (all units are mm). Extension versions are pinned in
 `.devcontainer/devcontainer.json` (they must run on VS Code 1.98), and `cad doctor` checks them,
 including that OCP CAD Viewer matches the `ocp_vscode` library.
+
+## Web app (backend)
+
+`cad serve` (or the **Web UI** button) starts the web app on <http://localhost:8765>. VS Code
+forwards the port from the container to `localhost` on the host only. The browser UI arrives
+in M7; until then `/` says so and the API is live: interactive docs at
+<http://localhost:8765/docs>, the project list at `/api/projects`, live events at
+`/api/events`.
+
+The web app works on the same files as the chat. Every edit from it is traceable:
+
+- A requirement change (add, edit, confirm, archive), or a change of purpose or print settings,
+  writes `project.yaml` (only the changed lines), adds a dated `— web UI` section to
+  `requirements.md`, and creates a pending `requests/*.md` with `source: web`.
+- Parameter overrides (sliders), the project name and its status only change `project.yaml`:
+  **Rebuild** runs `cad build` with them; no Claude needed.
+- **Apply changes with Claude** runs `claude -p "/cad-apply <slug>"` headless in the container,
+  streams its log and can be cancelled. Its logs are kept in `output/runs/`. Only one run at a
+  time; while it runs, the project cannot be edited or rebuilt from the web app.
+  Headless runs on a subscription plan draw from the separate monthly **Agent SDK credit**,
+  not from the interactive limits. The alternative is to type `/cad-apply <slug>` in the
+  Claude Code chat in VS Code.
+- Changes made in VS Code (by you or by Claude) reach the browser within about a second.
+
+The app has no login: it is meant for this machine only. It refuses requests whose `Host` is
+not `localhost`/`127.0.0.1` and changes coming from other web sites (by their `Origin`).
 
 ## Safety rules for Claude
 

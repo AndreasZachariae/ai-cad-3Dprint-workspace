@@ -1,0 +1,6 @@
+{"seq": 1, "time": "2026-12-19T11:36:56", "kind": "status", "status": "running", "prompt": "/cad-apply cable-clip This is only a cancel test of the web backend: run `cad list`, then explain the design in detail before changing anything."}
+{"seq": 2, "time": "2026-12-19T11:36:59", "kind": "init", "model": "claude-opus-5-5", "session_id": "04f032d4-e8a1-4193-b929-ac925afb6168", "permission_mode": "acceptEdits", "version": "2.1.353"}
+{"seq": 3, "time": "2026-12-19T11:37:03", "kind": "tool", "id": "toolu_01TtbUtqaYJXes3wSEEX5knZ", "name": "Bash", "summary": "cad list; echo; git status --short projects/cable-clip; ls projects/cable-clip"}
+{"seq": 4, "time": "2026-12-19T11:37:03", "kind": "tool_result", "id": "toolu_01TtbUtqaYJXes3wSEEX5knZ", "is_error": false, "preview": "slug        status       build  checks ✔/⚠/✖  requirements met/viol/?  requests  name\ncable-clip  in-progress  never  –             –                        –         Cable clip\nwall-hook   in-progress  ok     9/1/0         7/0/0                    –         Wall hook\n\nchangelog.md\nmodel.py\noutput\nproject.yaml\nreport.md\nrequests\nrequirements.md"}
+{"seq": 5, "time": "2026-12-19T11:37:03", "kind": "status", "status": "cancelling"}
+{"seq": 6, "time": "2026-12-19T11:37:04", "kind": "status", "status": "cancelled", "exit_code": 143, "result": null, "stderr_tail": []}

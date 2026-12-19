@@ -632,6 +632,7 @@ Decision:
     applied.
 Consequences: Both projects stay in `projects/` with `status: in-progress`; the owner can
 archive them (`status: archived`) or keep them as real parts.
+Owner review (2026-12-19): the M4 tasks were successful; M4 is complete.
 
 ## D-035 VS Code integration (2026-12-18)
 Context: Spec §12, M5. The host runs VS Code 1.98.2 and cannot be updated (D-016).
@@ -704,3 +705,127 @@ Owner check (2026-12-19): after Reload Window the status bar shows Web UI, Build
 and Doctor and all four work; the preview shows the part once with the `printer` group; `cad
 doctor` passes. Screenshot: `setup/m5-evidence/vscode-preview.png` (its terminal still shows
 the doctor run from before the fix); `vscode.png` is the first layout (part twice).
+
+## D-036 project.yaml: minimal text edits (2026-12-19, resolves the M6 item of D-034)
+Context: D-034 found that `edit_project_file()` re-wraps every long scalar ruamel re-emits, so a
+one-field change from the web UI rewrote unrelated lines.
+Decision: `cadlib.project.minimal_yaml_edit` does a three-way line merge: ruamel dumps the file
+before and after the change; the diff between the two dumps is the semantic change, and it is
+applied to the original text. Where a changed line falls into a region that ruamel reformats,
+that whole region is taken from the new dump. Trailing spaces ruamel leaves at wrap points are
+dropped. The merged text must load to exactly the new data; otherwise the plain dump is written
+(never wrong, only less minimal). The backend appends with `append_keeping_comments`, which
+moves the comment block that followed the old last entry (the template's "# Requirement
+example") below the new entry; ruamel would otherwise put the new entry after that comment.
+Tested on every project and example yaml with random edits (`tests/test_web_units.py`).
+Consequences: a web UI edit shows up in `git diff` as only the lines it changed.
+
+## D-037 Web backend: structure and API (2026-12-19)
+Context: Spec §13.1, §13.3, §13.4, M6 tasks 1–5, 7.
+Decision:
+- `webapp/backend` is a package (importable because the editable install puts the repo root
+  on `sys.path`; it is not in the wheel): `app.py` (`create_app()`, routes), `changes.py`
+  (edits), `files.py` (paths, uploads, thumbnails), `jobs.py` (builds), `claude_runs.py`,
+  `events.py` (bus, watcher), `models.py` (request bodies; responses reuse `cadlib.schema`
+  and cadlib's own JSON). New dependencies (ranges, uv.lock pins): fastapi 0.168, uvicorn
+  [standard], watchfiles, python-multipart, pillow (already present); httpx for tests.
+  SSE uses FastAPI's built-in `EventSourceResponse`, no sse-starlette.
+- `cad serve [--port 8765] [--host 0.0.0.0] [--no-watch]`; `--dev` waits for M7.
+- Endpoints: the §13.4 sketch, plus `GET /api/health`, `/api/config` (dropdown values),
+  `/api/claude` (availability and the Agent SDK credit note), `GET|POST .../requests`,
+  `GET .../thumbs/{name}`, `GET .../outputs.zip` (spec §13.3 downloads), `GET .../build`,
+  `GET .../claude-runs[/{id}]` (metadata + condensed log, `?after=<seq>`).
+  `GET /api/projects/{slug}` returns project.yaml plus the report, params.json, inputs,
+  outputs, requests and the active build/run.
+- What leaves a trace (spec §13.3, milestone task 3): requirement add/edit/confirm/archive and
+  changes of purpose or print settings write project.yaml, a bullet under `## <date> — web UI`
+  in requirements.md (the owner's optional note as a quote) and a pending `source: web`
+  request. **Parameter overrides, name and status only write project.yaml**: a slider change
+  needs a rebuild, not Claude, and a request per slider move would bury the real ones. An
+  owner's rewrite of a `source: claude` requirement makes it `source: user`, like a confirm.
+  Archive is `DELETE` (soft); ids are never reused.
+- Creating a project calls `new_project(..., root=)` (new parameter), so the scaffold is the
+  same as `cad new` (tested file by file); initial requirements and uploads follow, then one
+  pending "Create the first model" request (form field `first_request`, default true), which
+  the "Generate with Claude" run processes with `/cad-apply`. The skill now says what to do
+  when model.py is still the placeholder.
+- Uploads: the type is detected from the content and must match the extension (PNG/JPEG/GIF/
+  WebP/BMP/TIFF/HEIC, STEP, STL ASCII or binary by size, BREP, IGES, F3D/3MF zip, OBJ,
+  .md/.txt → `input/notes.md`); 415 otherwise, 413 above 200 MB. All files of a request are
+  checked before anything is written; names are reduced to `[A-Za-z0-9._-]`; never
+  overwrites (`-2` suffix). Thumbnails: PNG, 320 px, `input/images/.thumbs/` (gitignored with
+  the images), made on upload and on demand; HEIC has none without a Pillow plugin.
+- Files: only `input/`, `output/` (not `output/runs/`), `requests/` and the top-level text
+  files of a project; `..`, `.`, empty segments, backslashes, NUL, absolute paths, drive
+  letters and symlinks that leave the project are 400, missing files 404.
+- Builds: `run_worker` in a thread; one per project (409), parallel across projects. The worker
+  prints a marker line per finished stage (`--progress`), streamed as `build_progress`.
+  Builds use the project.yaml overrides only, so `cad changelog` accepts their report.
+- While Claude runs on a project, the backend refuses edits to it and builds of it (409):
+  Claude edits the same files and builds itself.
+Consequences: M7 builds on these endpoints; the OpenAPI schema is at `/api/openapi.json`.
+
+## D-038 Headless Claude runs (2026-12-19)
+Context: Spec §10.4, M6 task 6 (**VERIFY** flags), D-031 (permissions must be verified).
+Decision:
+- Command, verified with Claude Code 2.1.353: `claude -p "/cad-apply <slug>[ <instruction>]"
+  --output-format stream-json --verbose --permission-mode acceptEdits --max-turns <N>`.
+  `--max-turns` works but is not listed in `--help`. Default 100 turns (the e2e run needed 10;
+  a 5-round iteration with render reads needs far more), per run 1–500.
+- The run starts in the repository that holds `projects/` (CLAUDE.md, `.claude/`), with stdin
+  closed, its own process group and `CLAUDECODE` removed from the environment.
+- Stream parsing: `system/init` → init, assistant `text` and `tool_use` (Bash command, file
+  path, first code line) → text/tool, `tool_result` → 400-character preview, `result` →
+  result (turns, duration, cost); thinking, rate-limit and other events stay in the raw stream
+  only. Files: `output/runs/<id>.stream.jsonl` (raw), `<id>.log.jsonl` (condensed, numbered),
+  `<id>.json` (metadata). `cad build` now keeps `output/runs/` (`build.KEEP_IN_OUTPUT`) and
+  `report.json` does not list it, so a run's own builds do not delete its log.
+- Locks: one run per project and one globally, held by the backend process; `output/runs/
+  active.json` shows the running run and is cleared at the end. On startup a leftover
+  `running` run becomes `interrupted`.
+- Cancel: SIGTERM to the process group, SIGKILL after 5 s. Status `cancelled`.
+- End-to-end check (2026-12-19), with the real CLI, in a git worktree on the scratch branch
+  `m6-e2e-scratch` so main stayed clean: R5 of `wall-hook` was edited through the API (strap
+  40 → 45 mm), then `POST .../claude-runs`. Claude processed the request, widened the hook to
+  48 mm, built, read the renders, marked the request done, wrote the changelog and committed
+  `wall-hook: iter 3` (10 turns, 36 s). The browser stream had 23 `run_log` and 5
+  `project_changed` events. A second run was cancelled after its first tool call (exit 143,
+  no process left). Evidence: `setup/m6-evidence/`.
+- Finding (answers D-031): `acceptEdits` plus the allow list are enough for `cad`, `python`,
+  Read/Edit and `git add/commit`. Refused in `-p` mode: `cd <dir> && git ...` (a built-in
+  check against repository configuration from another directory) and `git -C <dir> ...`
+  (not in the allow list). Claude recovered by itself; the `cad-apply` skill now says to stay
+  in the repository root. The allow list is unchanged.
+- Finding: the e2e run re-pointed the venv's editable `cadlib` install to the worktree. The
+  build123d-mcp server, which every Claude session starts, ran `uv run --frozen`, and
+  `uv run` syncs `/opt/venv` to the checkout it runs in; after the worktree was removed, `cad`
+  could not import `cadlib` (restored with `uv sync --frozen`). `.mcp.json` now has
+  `uv run --frozen --no-sync` (amends D-012): the venv is synced by post-create and checked by
+  `cad doctor`; the server only uses it. Checked: a session in a second checkout leaves the
+  install alone, and `cad doctor` passes. Any second checkout sharing `/opt/venv` (also Claude
+  Code's `--worktree`) had this problem.
+Consequences: Builds started by Claude inside a cancelled run may outlive it (the worker has
+its own session); its timeout still ends it. Which of the two runs re-pointed the install
+first cannot be told afterwards; both run logs are complete (all events numbered from 1).
+
+## D-039 Local-only guards without login (2026-12-19)
+Context: Spec §2 and §13.1: single user, no authentication. But any web page open in the same
+browser can send requests to `localhost:8765`, and this server edits files and starts Claude.
+Decision: middleware refuses (403) any request whose `Host` is not `localhost`, `127.0.0.1`
+or `[::1]` (any port; blocks DNS rebinding) and any POST/PUT/PATCH/DELETE whose `Origin` is
+present but not one of those hosts, or `null` (blocks cross-site form posts). Requests without
+`Origin` (curl, the CLI) are allowed. `create_app(allowed_hosts=...)` can widen the list.
+Consequences: Opening the app through the container's IP address instead of the forwarded
+localhost port is refused.
+
+## D-040 Live sync (2026-12-19)
+Context: Spec §13.1 (watchfiles → SSE), M6 task 5: a `model.py` edit must reach the browser
+within about a second.
+Decision: `watchfiles.awatch` on `projects/` (debounce 300 ms), changes grouped per project
+into one `project_changed {slug, areas, files, count}`. Ignored: `output/runs/` (streamed as
+`run_log`), `.thumbs`, `__pycache__`, hidden files. Changes that only touch build results
+(`output/`, `report.md`) are held until they have been quiet for 1 s, so a build gives 1–3
+events instead of a dozen. `GET /api/events?slug=` filters to one project. Measured in the
+test: a `model.py` write arrives in about 0.08 s.
+Consequences: A UI reload on `project_changed` with area `output` reloads the viewer once
+per build.

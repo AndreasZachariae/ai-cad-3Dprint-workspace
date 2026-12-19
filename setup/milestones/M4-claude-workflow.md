@@ -10,8 +10,10 @@
 5. Dry runs: let Claude create two new projects from scratch through `/cad-new`, using text + an inbox photo (e.g. "cable clip for 6 mm cable, screw-mounted" and "wall hook for a 2 kg bag"). Then apply one change request each.
 
 ## Acceptance criteria
-- [ ] `/cad-new` with a short description + inbox photo produces a complete project (all files per §8.1) and a green or clearly reported build within ≤ 5 rounds.
-- [ ] `/cad-apply` processes a pending request, updates requirements, rebuilds, commits once per iteration with the correct message format, and marks the request done.
-- [ ] Claude looks at the renders (Read PNG) during the loop. Visible in the transcript.
-- [ ] No push and no project deletion happened. Hook blocks are covered by tests.
-- [ ] `/cad-review` produces a useful review without editing files.
+- [x] `/cad-new` with a short description + inbox photo produces a complete project (all files per §8.1) and a green or clearly reported build within ≤ 5 rounds.
+- [x] `/cad-apply` processes a pending request, updates requirements, rebuilds, commits once per iteration with the correct message format, and marks the request done.
+- [x] Claude looks at the renders (Read PNG) during the loop. Visible in the transcript.
+- [x] No push and no project deletion happened. Hook blocks are covered by tests.
+- [x] `/cad-review` produces a useful review without editing files.
+
+Status (2026-12-19): owner review passed; all criteria met (decisions D-031 to D-034).

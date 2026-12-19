@@ -12,7 +12,11 @@
 7. API tests (pytest + httpx), including the traversal attack cases.
 
 ## Acceptance criteria
-- [ ] All endpoints are tested. Creating a project via the API produces the same structure as `cad new`.
-- [ ] Editing `model.py` on disk triggers an SSE event within ~1 s.
-- [ ] A headless Claude run started via the API processes a pending request end to end, streams its log, and can be cancelled.
-- [ ] Path traversal attempts return 400/404.
+- [x] All endpoints are tested. Creating a project via the API produces the same structure as `cad new`.
+- [x] Editing `model.py` on disk triggers an SSE event within ~1 s.
+- [x] A headless Claude run started via the API processes a pending request end to end, streams its log, and can be cancelled.
+- [x] Path traversal attempts return 400/404.
+
+Status (2026-12-19): implemented, waiting for the owner's review. Decisions D-036 to D-040;
+tests `tests/test_web_api.py`, `tests/test_web_units.py`; real headless run and cancel:
+`setup/m6-evidence/` (D-038).

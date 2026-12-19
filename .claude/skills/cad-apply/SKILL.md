@@ -50,6 +50,12 @@ For each pending request, oldest first:
 
 ## 4. Change the model and run the feedback loop
 
+**First model** (a web UI project: the request "Create the first model" and a `model.py` that
+is still the scaffold's placeholder box): do what `/cad-new` does in its steps 1.3 (look at
+every file in `input/`), 3.3 (status, structured requirements with checks; the owner's
+requirements are already in `project.yaml`, keep their ids) and 3.4 (write `model.py` from
+scratch), then continue here.
+
 Edit `model.py` (params first: prefer changing or adding a `Param` over new literals), then
 the loop from CLAUDE.md section 3, at most 5 rounds. **Read the renders every round** and
 compare them with the request and the photos. Also re-check requirements the change could
@@ -75,6 +81,12 @@ break (fits, loads, printer size). Before the final build, update declared `stat
 The web UI runs `claude -p "/cad-apply <slug>"` (spec §10.4). Nobody can answer questions
 there: never ask, decide or leave pending as described above, and put everything the owner
 needs into the final reply and the request results.
+
+Nobody can approve a permission prompt either: a command outside the allow list in
+`.claude/settings.json` is refused. Stay in the repository root (use paths like
+`projects/<slug>/model.py`; never `cd` into the project) and run git as plain
+`git status`, `git add projects/<slug>`, `git commit -m ...`: `cd <dir> && git ...` and
+`git -C <dir> ...` are refused in a headless run.
 
 ## Failure handling
 

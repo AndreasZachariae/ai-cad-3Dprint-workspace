@@ -21,6 +21,7 @@ import linecache
 import sys
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -378,14 +379,20 @@ def run(
     views: list[str] | None = None,
     render: bool = True,
     drawings: bool = True,
+    on_stage: Callable[[str, float], None] | None = None,
 ) -> dict[str, Any]:
-    """Run the pipeline and write the report. Returns the report dict."""
+    """Run the pipeline and write the report. Returns the report dict.
+
+    `on_stage(name, seconds)` is called after each stage (build progress for the web UI).
+    """
     started = time.perf_counter()
     report = new_report(project, mode)
     timing = report["build"]["timing_s"]
 
     def stage(name: str, t0: float) -> None:
         timing[name] = round(time.perf_counter() - t0, 3)
+        if on_stage is not None:
+            on_stage(name, timing[name])
 
     try:
         _run(project, mode, overrides or {}, views, render, drawings, report, stage)
@@ -407,7 +414,9 @@ def write_report(project: Project, report: dict[str, Any]) -> None:
     project.output_dir.mkdir(parents=True, exist_ok=True)
     if project.output_dir.is_dir():
         report["outputs"] = sorted(
-            str(p.relative_to(project.dir)) for p in project.output_dir.rglob("*") if p.is_file()
+            str(p.relative_to(project.dir))
+            for p in project.output_dir.rglob("*")
+            if p.is_file() and p.relative_to(project.output_dir).parts[0] != "runs"
         )
         if "output/report.json" not in report["outputs"]:
             report["outputs"].append("output/report.json")

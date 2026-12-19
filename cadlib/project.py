@@ -124,19 +124,121 @@ def load_project_file(path: Path) -> ProjectFile:
 
 
 def edit_project_file(path: Path, mutate: Callable[[Any], None]) -> ProjectFile:
+    """Load project.yaml, apply `mutate` to the round-trip data, validate, write.
+
+    Only the lines that the change touches are rewritten (`minimal_yaml_edit`): ruamel
+    re-wraps every long scalar it emits, so a plain dump would reformat unrelated lines.
+    """
     from pydantic import ValidationError
 
     y = _yaml()
-    data = y.load(path.read_text(encoding="utf-8"))
+    original = path.read_text(encoding="utf-8")
+    data = y.load(original)
+    before = _dump(y, data)
     mutate(data)
     try:
         project = ProjectFile.model_validate(_plain(data))
     except ValidationError as exc:
         raise ProjectError(f"{path}: {_format_validation(exc)}") from exc
+    after = _dump(y, data)
+    path.write_text(minimal_yaml_edit(original, before, after), encoding="utf-8")
+    return project
+
+
+def _dump(y, data: Any) -> str:
     buf = io.StringIO()
     y.dump(data, buf)
-    path.write_text(buf.getvalue(), encoding="utf-8")
-    return project
+    return buf.getvalue()
+
+
+def minimal_yaml_edit(original: str, before: str, after: str) -> str:
+    """Apply the change between two ruamel dumps (`before` → `after`) to `original`.
+
+    `before` is ruamel's re-emission of the unchanged `original`; it differs from it only in
+    formatting (line wrapping). A three-way line merge carries just the semantic change over;
+    where a changed line falls into a reformatted region, that whole region is replaced.
+    Trailing spaces ruamel leaves at wrap points are dropped. The result must load to the same
+    data as `after`, otherwise `after` is returned as it is (decisions D-036).
+    """
+    import difflib
+
+    if before == after:
+        return original
+    o, a, b = (s.splitlines(keepends=True) for s in (original, before, after))
+    to_orig = difflib.SequenceMatcher(None, a, o, autojunk=False).get_opcodes()
+    to_after = difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+
+    def inside(ops, i: int) -> tuple[int, int] | None:
+        """The non-equal a-range of `ops` that strictly contains boundary i (or touches it
+        for an insertion), else None."""
+        for tag, i1, i2, _j1, _j2 in ops:
+            if tag != "equal" and i1 < i < i2:
+                return i1, i2
+        return None
+
+    def mapped(ops, i: int, start: bool, with_inserts: bool) -> int:
+        """Line index in the other sequence for a clean boundary i of a. A region starting
+        (ending) at i begins after (ends before) the lines that only the other sequence has
+        at i, unless `with_inserts` (the change's own inserted lines belong to the region)."""
+        for tag, i1, i2, j1, _j2 in ops:
+            if tag == "equal" and i1 < i < i2:
+                return j1 + (i - i1)
+        if start:
+            for _tag, i1, i2, j1, _j2 in ops:
+                if i1 == i and (with_inserts or i1 != i2):
+                    return j1
+            return len(other(ops))
+        for _tag, i1, i2, _j1, j2 in reversed(ops):
+            if i2 == i and (with_inserts or i1 != i2):
+                return j2
+        return 0
+
+    def other(ops) -> list[str]:
+        return o if ops is to_orig else b
+
+    regions: list[list[int]] = []
+    for tag, i1, i2, _j1, _j2 in to_after:
+        if tag == "equal":
+            continue
+        lo, hi = i1, i2
+        while True:  # grow until both ends are clean boundaries in both diffs
+            grown = False
+            for ops in (to_orig, to_after):
+                for edge in (lo, hi):
+                    hit = inside(ops, edge)
+                    if hit and (hit[0] < lo or hit[1] > hi):
+                        lo, hi, grown = min(lo, hit[0]), max(hi, hit[1]), True
+            if not grown:
+                break
+        if regions and lo <= regions[-1][1]:
+            regions[-1][1] = max(regions[-1][1], hi)
+        else:
+            regions.append([lo, hi])
+
+    def merge(strip: bool) -> str:
+        out: list[str] = []
+        cursor = 0  # position in o
+        for lo, hi in regions:
+            o_lo = mapped(to_orig, lo, True, False)
+            o_hi = o_lo if lo == hi else mapped(to_orig, hi, False, False)
+            b_lo, b_hi = mapped(to_after, lo, True, True), mapped(to_after, hi, False, True)
+            out += o[cursor:o_lo]
+            new = b[b_lo:b_hi]
+            out += [line.rstrip(" \t\n") + "\n" for line in new] if strip else new
+            cursor = max(cursor, o_hi)
+        out += o[cursor:]
+        return "".join(out)
+
+    y = _yaml()
+    target = _plain(y.load(after))
+    for strip in (True, False):
+        merged = merge(strip)
+        try:
+            if _plain(y.load(merged)) == target:
+                return merged
+        except Exception:  # noqa: BLE001, S112 - any parse problem: try the next variant
+            continue
+    return after
 
 
 def _plain(data: Any) -> Any:
@@ -243,8 +345,9 @@ def new_project(
     printer: str = "auto",
     from_inbox: bool = False,
     today: dt.date | None = None,
+    root: Path | None = None,
 ) -> NewProjectResult:
-    """Scaffold projects/<slug>. Never overwrites an existing folder."""
+    """Scaffold projects/<slug> (or `root`/<slug>). Never overwrites an existing folder."""
     try:
         check_slug(slug)
     except ValueError as exc:
@@ -259,7 +362,7 @@ def new_project(
             f"unknown printer {printer!r}: choose auto or {sorted(printers.printers)}"
         )
 
-    root = config.projects_dir()
+    root = root or config.projects_dir()
     target = root / slug
     if target.exists():
         raise ProjectError(f"{target} already exists; choose another slug")

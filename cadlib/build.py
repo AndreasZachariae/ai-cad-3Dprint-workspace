@@ -13,26 +13,39 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from cadlib import config
 from cadlib.project import Project
 from cadlib.render import HEADLESS_ENV
-from cadlib.worker import RESULT_MARKER
+from cadlib.worker import RESULT_MARKER, STAGE_MARKER
 
 DEFAULT_TIMEOUT_S = 120.0
+# Kept by a full build: the web backend's Claude run logs, written while Claude rebuilds
+# the project (decisions D-038). Not a build output, so not listed in report.json.
+KEEP_IN_OUTPUT = ("runs",)
+
+ProgressCallback = Callable[[str, float], None]
 
 
 def clean_output(project: Project) -> None:
-    """Empty projects/<slug>/output/ (regenerable) before a full build."""
+    """Empty projects/<slug>/output/ (regenerable) before a full build, except `runs/`."""
     out = project.output_dir
     if out.name != "output" or out.parent.resolve() != project.dir.resolve():
         raise RuntimeError(f"refusing to clean {out}")
     if out.is_dir():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
+        for child in out.iterdir():
+            if child.name in KEEP_IN_OUTPUT and child.is_dir() and not child.is_symlink():
+                continue
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+    out.mkdir(parents=True, exist_ok=True)
 
 
 def _env() -> dict[str, str]:
@@ -74,7 +87,13 @@ def run_worker(
     render: bool = True,
     timeout: float = DEFAULT_TIMEOUT_S,
     drawings: bool = True,
+    progress: ProgressCallback | None = None,
 ) -> dict[str, Any]:
+    """Run the pipeline in `python -m cadlib.worker` and return its report.
+
+    `progress(stage, seconds)` is called from a reader thread each time the worker finishes a
+    pipeline stage (load, build, analysis, ..., checks); the web backend streams it.
+    """
     if mode == "build":
         clean_output(project)
     cmd = [
@@ -92,6 +111,8 @@ def run_worker(
         cmd.append("--no-render")
     if not drawings:
         cmd.append("--no-drawing")
+    if progress is not None:
+        cmd.append("--progress")
     started = time.perf_counter()
     proc = subprocess.Popen(
         cmd,
@@ -102,11 +123,31 @@ def run_worker(
         text=True,
         start_new_session=True,
     )
+    lines: list[str] = []
+
+    def read() -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            if line.startswith(STAGE_MARKER):
+                if progress is not None:
+                    name, _, seconds = line[len(STAGE_MARKER) :].partition(" ")
+                    try:
+                        progress(name, float(seconds or 0))
+                    except Exception:  # noqa: BLE001 - a listener must not break the build
+                        pass
+                continue
+            lines.append(line)
+
+    reader = threading.Thread(target=read, name="cadlib-worker-output", daemon=True)
+    reader.start()
     try:
-        output, _ = proc.communicate(timeout=timeout)
+        proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
-        output, _ = proc.communicate()
+        proc.wait()
+        reader.join()
+        output = "\n".join(lines)
         duration = time.perf_counter() - started
         _write_log(project, mode, output)
         return _failure(
@@ -117,11 +158,12 @@ def run_worker(
             output,
             duration,
         )
+    reader.join()
     duration = time.perf_counter() - started
 
     report = None
     log_lines = []
-    for line in output.splitlines():
+    for line in lines:
         if line.startswith(RESULT_MARKER):
             report = json.loads(line[len(RESULT_MARKER) :])
         else:

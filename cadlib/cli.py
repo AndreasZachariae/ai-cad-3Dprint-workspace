@@ -6,8 +6,8 @@ Every project command prints a short summary, or JSON with `--json`.
 
 Exit codes: 0 ok · 1 checks failed (error severity) · 2 build failed or bad usage.
 `cad request` and `cad changelog` support the Claude workflow (M4, spec §10).
-`cad preview` shows a project in OCP CAD Viewer (M5, spec §12). `cad serve` is a placeholder
-until the web app (M6); `cad toolchain upgrade` arrives in M8.
+`cad preview` shows a project in OCP CAD Viewer (M5, spec §12). `cad serve` starts the web
+backend (M6, spec §13; `webapp/backend`); `cad toolchain upgrade` arrives in M8.
 """
 
 from __future__ import annotations
@@ -192,12 +192,26 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from cadlib import config
+
+    if args.dev:
+        print(
+            "note: --dev (Vite dev server with hot reload) arrives with the frontend in M7; "
+            "starting the backend only.",
+            file=sys.stderr,
+        )
+    from webapp.backend import create_app
+
+    app = create_app(watch=not args.no_watch)
+    url_host = "localhost" if args.host in ("0.0.0.0", "::") else args.host
     print(
-        "The web UI arrives in M6 (setup/milestones/M6-web-backend.md); `cad serve` will then "
-        f"start it on port {args.port}. Until then use the chat and `cad build`.",
-        file=sys.stderr,
+        f"CAD workspace web UI: http://{url_host}:{args.port}  (projects: {config.projects_dir()})"
     )
-    return EXIT_FAILED
+    print("API docs: /docs · events: /api/events · stop with Ctrl+C")
+    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
+    return EXIT_OK
 
 
 def cmd_request(args: argparse.Namespace) -> int:
@@ -259,45 +273,15 @@ def cmd_changelog(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _list_entry(project) -> dict[str, Any]:
-    from cadlib import build
-    from cadlib.project import ProjectError
-
-    entry: dict[str, Any] = {"slug": project.slug, "dir": str(project.dir)}
-    try:
-        pf = project.load()
-        entry.update(name=pf.name, status=pf.status, material=pf.print.material)
-    except ProjectError as exc:
-        entry.update(name="?", status="invalid", error=str(exc))
-    try:
-        from cadlib.requests import list_requests
-
-        entry["pending_requests"] = len(list_requests(project, "pending"))
-    except ProjectError as exc:
-        entry["pending_requests"] = None
-        entry.setdefault("error", str(exc))
-    data = build.read_report(project)
-    if data is None:
-        entry["build"] = "never"
-    else:
-        entry["build"] = (
-            "failed" if data["build"]["status"] != "ok" else ("ok" if data["ok"] else "errors")
-        )
-        entry["parts"] = [p["name"] for p in data.get("parts", [])]
-        entry["checks"] = data["summary"]["checks"]
-        entry["requirements"] = data["summary"]["requirements"]
-        entry["generated_at"] = data.get("generated_at")
-    return entry
-
-
 def cmd_list(args: argparse.Namespace) -> int:
     from cadlib import config
     from cadlib.project import list_projects
+    from cadlib.status import project_summary
 
     projects = list_projects()
     if args.examples:
         projects += list_projects(config.EXAMPLES_DIR)
-    entries = [_list_entry(p) for p in projects]
+    entries = [project_summary(p) for p in projects]
     if args.json:
         _print_json(entries)
         return EXIT_OK
@@ -380,9 +364,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pv.add_argument("--no-bed", action="store_true", help="design view only, no print layout")
     pv.add_argument("--no-refs", action="store_true", help="hide the reference geometry")
-    serve = sub.add_parser("serve", help="start the web UI (arrives in M6)")
+    serve = sub.add_parser("serve", help="start the web UI (backend + built frontend)")
     serve.add_argument("--port", type=int, default=8765)
-    serve.add_argument("--dev", action="store_true", help="with the Vite dev server")
+    serve.add_argument(
+        "--host",
+        default="0.0.0.0",
+        help="bind address (default 0.0.0.0 inside the container; VS Code forwards the port "
+        "to localhost on the host only)",
+    )
+    serve.add_argument("--dev", action="store_true", help="with the Vite dev server (M7)")
+    serve.add_argument("--no-watch", action="store_true", help="no live sync of file changes")
+    serve.add_argument(
+        "--log-level", default="info", choices=["critical", "error", "warning", "info", "debug"]
+    )
     lst = sub.add_parser("list", help="projects with status and check summary")
     lst.add_argument("--examples", action="store_true", help="include examples/")
     lst.add_argument("--json", action="store_true")

@@ -15,9 +15,9 @@ Golden rule: **files on disk are the only state.** The VS Code chat and the web 
 write the same project files. There is no database and no hidden state: what is not in a
 file did not happen.
 
-Build status: M0–M3 and M5 (VS Code integration, D-035) are complete. **M4 (Claude
-workflow) is implemented and waits for the owner's review** (D-031 to D-034). Next: M6 (web
-backend).
+Build status: M0–M5 are complete (M4 Claude workflow: D-031 to D-034; M5 VS Code: D-035).
+**M6 (web backend, `cad serve`, D-036 to D-040) is implemented and waits for the owner's
+review.** Next: M7 (web frontend).
 Milestones: `setup/milestones/`.
 
 ## 2. Projects

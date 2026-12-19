@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 RESULT_MARKER = "@@CADLIB_RESULT@@ "
+STAGE_MARKER = "@@CADLIB_STAGE@@ "  # `--progress`: one line per finished stage
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,6 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--views", default="")
     parser.add_argument("--no-render", action="store_true")
     parser.add_argument("--no-drawing", action="store_true")
+    parser.add_argument("--progress", action="store_true", help="print a line per stage")
     args = parser.parse_args(argv)
 
     from cadlib import render
@@ -36,10 +38,16 @@ def main(argv: list[str] | None = None) -> int:
         views=[v for v in args.views.split(",") if v] or None,
         render=not args.no_render,
         drawings=not args.no_drawing,
+        on_stage=_print_stage if args.progress else None,
     )
     sys.stdout.flush()
     print(RESULT_MARKER + json.dumps(report, ensure_ascii=False), flush=True)
     return 0
+
+
+def _print_stage(name: str, seconds: float) -> None:
+    sys.stdout.flush()
+    print(f"{STAGE_MARKER}{name} {seconds:.3f}", flush=True)
 
 
 if __name__ == "__main__":
