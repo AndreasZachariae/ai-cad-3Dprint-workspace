@@ -1,6 +1,6 @@
 """The FastAPI application (spec §13.1, §13.4). `create_app()` builds it; `cad serve` runs it.
 
-API under `/api`; the built frontend (`webapp/frontend/dist`, M7) is served at `/`.
+API under `/api`; the built frontend (`webapp/frontend/dist`) is served at `/`.
 No authentication (single user, local, spec §2), but two guards against other web pages in
 the same browser: the Host header must be a local name (DNS rebinding) and a state-changing
 request with a foreign Origin is refused (CSRF) — decisions D-039.
@@ -57,8 +57,9 @@ PLACEHOLDER_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>CAD workspace</title></head>
 <body style="font-family: system-ui, sans-serif; max-width: 40em; margin: 3em auto">
 <h1>CAD workspace — backend running</h1>
-<p>The web UI is not built yet (<code>webapp/frontend/dist</code> is missing; it arrives in
-milestone M7). The API is live: see <a href="/docs">/docs</a>,
+<p>The web UI is not built (<code>webapp/frontend/dist</code> is missing). Build it with
+<code>npm ci --prefix webapp/frontend &amp;&amp; npm run build --prefix webapp/frontend</code>,
+or start <code>cad serve --dev</code>. The API is live: see <a href="/docs">/docs</a>,
 <a href="/api/projects">/api/projects</a> and the event stream at
 <a href="/api/events">/api/events</a>.</p>
 </body></html>
@@ -194,6 +195,7 @@ def create_app(
         summary = project_summary(project)
         summary.pop("dir", None)
         return {
+            "stale": changed_since_build(project),
             "slug": project.slug,
             "project": project_data,
             "error": error,
@@ -615,6 +617,16 @@ def _req(request: requests.Request | None) -> dict[str, Any] | None:
     data = request.to_dict()
     data.pop("path", None)
     return data
+
+
+def changed_since_build(project: Project) -> list[str]:
+    """Source files newer than output/report.json (the rule `cad changelog` applies)."""
+    try:
+        built = project.report_json.stat().st_mtime
+    except OSError:
+        return []
+    sources = [project.model_path, project.yaml_path, project.dir / "analysis.py"]
+    return [p.name for p in sources if p.is_file() and p.stat().st_mtime > built]
 
 
 def _check_run_id(run_id: str) -> None:

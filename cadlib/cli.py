@@ -7,7 +7,7 @@ Every project command prints a short summary, or JSON with `--json`.
 Exit codes: 0 ok · 1 checks failed (error severity) · 2 build failed or bad usage.
 `cad request` and `cad changelog` support the Claude workflow (M4, spec §10).
 `cad preview` shows a project in OCP CAD Viewer (M5, spec §12). `cad serve` starts the web
-backend (M6, spec §13; `webapp/backend`); `cad toolchain upgrade` arrives in M8.
+web UI (M6/M7, spec §13; `webapp/`); `cad toolchain upgrade` arrives in M8.
 """
 
 from __future__ import annotations
@@ -192,25 +192,56 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
+    import os
+    import shutil
+    import subprocess
+    from pathlib import Path
+
     import uvicorn
 
     from cadlib import config
 
+    if args.projects_dir:
+        root = Path(args.projects_dir).resolve()
+        if not root.is_dir():
+            print(f"error: {root} is not a folder", file=sys.stderr)
+            return EXIT_FAILED
+        os.environ["CAD_PROJECTS_DIR"] = str(root)  # the build worker reads it too
+    from webapp.backend import create_app
+    from webapp.backend.app import FRONTEND_DIST
+
+    frontend = config.ROOT / "webapp" / "frontend"
+    vite = None
     if args.dev:
+        npm = shutil.which("npm")
+        if npm is None or not (frontend / "node_modules").is_dir():
+            print("error: --dev needs npm and `npm ci --prefix webapp/frontend`", file=sys.stderr)
+            return EXIT_FAILED
+        env = {**os.environ, "CAD_BACKEND_URL": f"http://localhost:{args.port}"}
+        vite = subprocess.Popen([npm, "run", "dev"], cwd=frontend, env=env)
+    elif not (FRONTEND_DIST / "index.html").is_file():
         print(
-            "note: --dev (Vite dev server with hot reload) arrives with the frontend in M7; "
-            "starting the backend only.",
+            "note: the web UI is not built; run `npm ci --prefix webapp/frontend && "
+            "npm run build --prefix webapp/frontend` (or use --dev)",
             file=sys.stderr,
         )
-    from webapp.backend import create_app
 
     app = create_app(watch=not args.no_watch)
     url_host = "localhost" if args.host in ("0.0.0.0", "::") else args.host
-    print(
-        f"CAD workspace web UI: http://{url_host}:{args.port}  (projects: {config.projects_dir()})"
-    )
+    url = f"http://{url_host}:5173" if args.dev else f"http://{url_host}:{args.port}"
+    print(f"CAD workspace web UI: {url}  (projects: {config.projects_dir()})")
+    if args.dev:
+        print(f"Vite dev server with hot reload on 5173; API on port {args.port}")
     print("API docs: /docs · events: /api/events · stop with Ctrl+C")
-    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
+    try:
+        uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
+    finally:
+        if vite is not None:
+            vite.terminate()
+            try:
+                vite.wait(5)
+            except subprocess.TimeoutExpired:
+                vite.kill()
     return EXIT_OK
 
 
@@ -372,7 +403,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="bind address (default 0.0.0.0 inside the container; VS Code forwards the port "
         "to localhost on the host only)",
     )
-    serve.add_argument("--dev", action="store_true", help="with the Vite dev server (M7)")
+    serve.add_argument(
+        "--dev", action="store_true", help="also run the Vite dev server (hot reload, port 5173)"
+    )
+    serve.add_argument(
+        "--projects-dir",
+        help="serve another projects folder, e.g. examples (default: projects/ or "
+        "$CAD_PROJECTS_DIR)",
+    )
     serve.add_argument("--no-watch", action="store_true", help="no live sync of file changes")
     serve.add_argument(
         "--log-level", default="info", choices=["critical", "error", "warning", "info", "debug"]

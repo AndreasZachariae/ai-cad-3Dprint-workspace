@@ -27,6 +27,7 @@ htmlcov/
 # --- Node / frontend -----------------------------------------------------------
 node_modules/
 webapp/frontend/dist/
+*.tsbuildinfo
 
 # --- Devcontainer ---------------------------------------------------------------
 # Fetched at a pinned commit by fetch-firewall.sh; not redistributable (D-005).

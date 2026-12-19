@@ -10,8 +10,13 @@
 5. Visual style: clean, dense, dark/light following the system setting. English UI texts.
 
 ## Acceptance criteria
-- [ ] Clicking through all golden examples works. The viewer shows parts, the bbox overlay and the bed. Distance and angle measuring work.
-- [ ] Adding a requirement in the UI creates the files per §13.3. "Apply changes with Claude" runs, the log streams, and the viewer updates at the end.
-- [ ] Moving a slider + Rebuild updates the model in a few seconds without Claude.
-- [ ] Changing `model.py` via VS Code chat updates the open browser view automatically.
-- [ ] Screenshots of each main state are in the M7 summary.
+- [x] Clicking through all golden examples works. The viewer shows parts, the bbox overlay and the bed. Distance and angle measuring work.
+- [x] Adding a requirement in the UI creates the files per §13.3. "Apply changes with Claude" runs, the log streams, and the viewer updates at the end.
+- [x] Moving a slider + Rebuild updates the model in a few seconds without Claude.
+- [x] Changing `model.py` via VS Code chat updates the open browser view automatically.
+- [x] Screenshots of each main state are in the M7 summary.
+
+Status (2026-12-19): implemented, waiting for the owner's review. Decisions D-041 to D-043;
+screenshots and measurements: `setup/m7-evidence/` (README there). Distance and angle are
+one tool in three-cad-viewer 5 (D-042). The golden examples are shown with
+`cad serve --projects-dir examples`.

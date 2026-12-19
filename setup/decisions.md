@@ -829,3 +829,82 @@ events instead of a dozen. `GET /api/events?slug=` filters to one project. Measu
 test: a `model.py` write arrives in about 0.08 s.
 Consequences: A UI reload on `project_changed` with area `output` reloads the viewer once
 per build.
+
+## D-041 Web frontend: stack and structure (2026-12-19)
+Context: Spec §13.1–13.3, M7 tasks 1–3 and 5.
+Decision:
+- `webapp/frontend`: Vite 8, React 19, TypeScript 7, Tailwind CSS 4. All npm versions are exact
+  pins in `package.json` with `package-lock.json` committed; `npm ci` + `npm run build` run in
+  post-create; `dist/` stays gitignored and is served by `cad serve`. shadcn/ui is used the way
+  it is meant to be: its component pattern (Radix primitives via the `radix-ui` package,
+  `class-variance-authority`, `tailwind-merge`, CSS variables), written into
+  `src/components/ui/` by hand instead of with the shadcn CLI. Dropdowns are native `<select>`
+  elements (dense, keyboard friendly). Icons: lucide-react. Panes: react-resizable-panels 4
+  (layout kept in localStorage).
+- No client-side cache library: `src/store.tsx` holds the config, the project list, the
+  selected project's detail and build/run activity, and re-reads them from the API on SSE
+  `project_changed`, `build_progress` and `run_log` (one EventSource for the app). Files stay
+  the only state; the browser keeps nothing but view preferences (view mode, toggles, tab).
+  The selected project is in the URL hash (`#/p/<slug>`).
+- What the UI changes and what it leaves: requirement add/edit/confirm/archive and print
+  settings go through the M6 endpoints (each leaves the trace of D-037); print settings are
+  edited locally and saved with one button and an optional note, so a request is created per
+  decision, not per dropdown click. Slider changes are saved as overrides only when
+  **Rebuild** is pressed; an override equal to the model's default is removed (`null`). A
+  free-text change request can be added for Claude without touching a requirement.
+- Requirement status shown: the computed status from report.json, the declared one for
+  requirements without a check; `source: claude` shows as *proposed*. The check editor has a
+  form per check type (`bbox`, `dimension`, `clearance`, `hole`, `ref_clearance`, `load`).
+- The iteration in the status line is the newest `## iter N` heading of `changelog.md`.
+- Dark/light: CSS variables switched by `prefers-color-scheme`; the viewer uses
+  `theme: "browser"`. English UI texts.
+Consequences: `npm run build` (tsc + vite) is the frontend check CI needs in M8. The bundle is
+about 2 MB (three.js inside three-cad-viewer); it is served locally, so no code splitting.
+
+## D-042 Viewer integration (2026-12-19)
+Context: Spec §13.3 "Viewer", M7 task 4, D-014.
+Decision:
+- `CadViewer.tsx` follows OCP CAD Viewer's own host code (ocp-viewer-core 1.3.0 `page.js`,
+  `render.js` in the installed extension): one `Display` and one `Viewer` per page, built with
+  the same display options object, glass mode, `clear()` + `render()` per scene,
+  `resizeCadView()` only after the first render (it throws before), on a ResizeObserver.
+- Design vs. print view renders only `/Group/design` or `/Group/print` of `scene.json` (bounds,
+  grid and camera fit what is shown). Bed + build volume, overhangs, all refs and single refs
+  are leaf visibility states (`setStates`), toggled without a new render.
+- Reloads: the scene is fetched again on every `project_changed` of the project that touches
+  `output/`, on the `scene` stage of a running build (the model appears before renders and
+  checks are done) and when a build or Claude run ends; an identical scene is not rendered
+  again. On a rebuild in the same view the camera (position, quaternion, target, zoom) and an
+  active measure tool are carried over.
+- Measure: the toolbar buttons call `display.setTool("distance" | "properties")`, the same
+  handler as the viewer's own buttons (D-014: `viewer.activateTool()` alone only sets state);
+  `viewer.state.subscribe("activeTool" | "activeTab")` keeps both toolbars in sync. Angles
+  are part of the distance tool since three-cad-viewer 3.5.0 (no separate angle button
+  upstream). Clip opens the viewer's Clip tab.
+- The bbox overlay is drawn by the UI from report.json: per part and the assembly in design
+  view; per part in print orientation (the chosen candidate's size) with orientation and
+  printer in print view.
+- The viewer element is its own stacking context (`isolation: isolate`); otherwise its toolbar
+  and tree are drawn above the app's dialogs.
+Consequences: Measurements are mesh based (built-in backend, no Python measure server), as in
+D-014: a tessellated hole measures slightly differently from the exact B-rep value.
+
+## D-043 `cad serve` options, stale-build hint, emptied YAML maps (2026-12-19)
+Context: M7 acceptance needs the golden examples in the browser, live sync from VS Code
+needs to show an unbuilt `model.py` edit, and testing the UI found a backend bug.
+Decision:
+- `cad serve --projects-dir <dir>` serves another folder (sets `CAD_PROJECTS_DIR`, which the
+  build worker reads too); `cad serve --projects-dir examples` shows the golden examples.
+  `cad serve --dev` starts `npm run dev` (Vite on 5173, proxying `/api` to the backend with
+  `changeOrigin`, so the D-039 guards accept it) and stops it with the server. Without a
+  built frontend, `cad serve` prints how to build it.
+- `GET /api/projects/{slug}` has `stale`: the source files newer than `output/report.json`
+  (`model.py`, `project.yaml`, `analysis.py`), the same rule `cad changelog` applies. The UI
+  shows "… changed after the last build" with a Rebuild button.
+- Bug fixed: removing the last parameter override (or orientation entry) returned 500 when
+  the map's key carried a comment, as the template's `params: {}  # ...` does. ruamel dumps an
+  emptied block map as `params:  # ...` + `{}` on the next line, which it cannot load again,
+  so the D-036 merge had no valid target. `changes._restyle` switches an emptied collection
+  back to flow style; test `test_emptied_collections_with_comments_round_trip` (fails without
+  the fix) checks that set + remove gives back the original text.
+Consequences: The examples' `params: {}` has no comment, which is why the M6 tests missed it.

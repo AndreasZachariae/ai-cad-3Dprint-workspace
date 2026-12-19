@@ -155,7 +155,7 @@ def test_list_and_get(client: TestClient):
     d = client.get("/api/projects/mounting-plate").json()
     assert d["project"]["slug"] == "mounting-plate"
     assert d["claude_command"] == "/cad-apply mounting-plate"
-    assert d["report"] is None and d["outputs"] == []
+    assert d["report"] is None and d["outputs"] == [] and d["stale"] == []
     assert {"inputs", "requests", "params", "warnings", "summary"} <= set(d)
     assert client.get("/api/projects/nope").status_code == 404
     assert client.get("/api/projects/Bad_Slug").status_code == 400
@@ -480,6 +480,27 @@ def test_files_served(client: TestClient, projects: Path):
 # --- builds ---------------------------------------------------------------------------
 
 
+def test_emptied_collections_with_comments_round_trip(client: TestClient, projects: Path):
+    """The template's `params: {}  # ...` and `orientation: {}  # ...` carry comments: removing
+    the last entry must give back the original line, not `key:  # ...` + `{}` (invalid)."""
+    yaml_path = projects / "mounting-plate" / "project.yaml"
+    text = yaml_path.read_text()
+    text = text.replace("params: {}", "params: {}               # overrides (web UI sliders)")
+    text = text.replace("  orientation: {}", "  orientation: {}        # per part")
+    yaml_path.write_text(text)
+    assert client.get("/api/projects/mounting-plate").json()["error"] is None
+    url = "/api/projects/mounting-plate"
+    assert client.patch(url, json={"params": {"thickness": 6.0}}).status_code == 200
+    assert "  thickness: 6.0" in yaml_path.read_text()
+    r = client.patch(url, json={"params": {"thickness": None}})
+    assert r.status_code == 200, r.text
+    r = client.patch(url, json={"print": {"orientation": {"plate": "face:+Z"}}})
+    assert r.status_code == 200, r.text
+    r = client.patch(url, json={"print": {"orientation": {"plate": None}}})
+    assert r.status_code == 200, r.text
+    assert yaml_path.read_text() == text
+
+
 def test_build_scene_zip_and_param_validation(client: TestClient, projects: Path):
     slug = "mounting-plate"
     assert client.get(f"/api/projects/{slug}/scene").status_code == 404
@@ -503,6 +524,11 @@ def test_build_scene_zip_and_param_validation(client: TestClient, projects: Path
     d = client.get(f"/api/projects/{slug}").json()
     assert d["report"]["build"]["status"] == "ok" and d["params"]["schema"]
     assert d["summary"]["build"] == "ok" and d["last_build"]["id"] == job["id"]
+    assert d["stale"] == []
+    model = projects / slug / "model.py"
+    later = (projects / slug / "output" / "report.json").stat().st_mtime + 5
+    os.utime(model, (later, later))  # an edit in VS Code after the build
+    assert client.get(f"/api/projects/{slug}").json()["stale"] == ["model.py"]
     stl = client.get(f"/api/projects/{slug}/files/output/plate.stl")
     assert stl.status_code == 200 and stl.headers["content-type"] == "model/stl"
 

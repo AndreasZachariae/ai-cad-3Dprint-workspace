@@ -52,6 +52,19 @@ def _block(node: Any) -> Any:
     return node
 
 
+def _restyle(node: Any) -> Any:
+    """Block style while a collection has entries; flow (`{}`) once it is empty. An empty block
+    map whose key carries a comment dumps as `key:  # comment` + `{}` on the next line, which
+    does not load again."""
+    fa = getattr(node, "fa", None)
+    if fa is not None:
+        if len(node):
+            fa.set_block_style()
+        else:
+            fa.set_flow_style()
+    return node
+
+
 def _trailing_slot(node: Any) -> tuple[Any, Any, int] | None:
     """Where ruamel keeps the comment lines below a collection: on its deepest last element
     (map key → slot 2, sequence index → slot 0)."""
@@ -432,6 +445,7 @@ def update_project(
                         orient[part] = spec
                     else:
                         append_keeping_comments(orient, spec, part)
+                    _restyle(orient)
             if "params" in patch:
                 if data.get("params") is None:
                     data["params"] = {}
@@ -443,8 +457,7 @@ def update_project(
                         params[name] = value
                     else:
                         append_keeping_comments(params, value, name)
-                if params:
-                    _block(params)
+                _restyle(params)
 
         pf = project.edit(mutate)
         request = None

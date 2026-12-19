@@ -16,8 +16,8 @@ write the same project files. There is no database and no hidden state: what is 
 file did not happen.
 
 Build status: M0–M5 are complete (M4 Claude workflow: D-031 to D-034; M5 VS Code: D-035).
-**M6 (web backend, `cad serve`, D-036 to D-040) is implemented and waits for the owner's
-review.** Next: M7 (web frontend).
+M6 (web backend, `cad serve`, D-036 to D-040) and **M7 (web frontend, `webapp/frontend`,
+D-041 to D-043) are implemented and wait for the owner's review.** Next: M8 (hardening).
 Milestones: `setup/milestones/`.
 
 ## 2. Projects

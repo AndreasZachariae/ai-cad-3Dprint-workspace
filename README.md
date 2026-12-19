@@ -105,7 +105,7 @@ After **Reopen in Container**, the status bar has four buttons
 
 | Button | Runs | Acts on |
 |---|---|---|
-| **Web UI** | `cad serve` | the web app on port 8765 (backend now; the UI arrives in M7) |
+| **Web UI** | `cad serve` | the web app on port 8765 |
 | **Build Model** | `cad build <project>` | the project of the active editor file |
 | **Preview** | `cad preview <project>` | the project of the active editor file |
 | **Doctor** | `cad doctor` | the toolchain |
@@ -137,13 +137,34 @@ with a grid on the bed plane (all units are mm). Extension versions are pinned i
 `.devcontainer/devcontainer.json` (they must run on VS Code 1.98), and `cad doctor` checks them,
 including that OCP CAD Viewer matches the `ocp_vscode` library.
 
-## Web app (backend)
+## Web app
 
 `cad serve` (or the **Web UI** button) starts the web app on <http://localhost:8765>. VS Code
-forwards the port from the container to `localhost` on the host only. The browser UI arrives
-in M7; until then `/` says so and the API is live: interactive docs at
-<http://localhost:8765/docs>, the project list at `/api/projects`, live events at
-`/api/events`.
+forwards the port from the container to `localhost` on the host only. It has three panes you
+can resize:
+
+- **Projects** (left): projects with their parts, a status dot (green: all good, yellow:
+  warnings or open requirements, red: failed checks or build, spinner: building or Claude at
+  work), a filter and **New project** (name, purpose, material, printer, first requirements,
+  photos and reference files; optionally "Generate the first model with Claude" right away).
+- **Project** (middle): inputs (photo thumbnails with a lightbox, upload by drag and drop,
+  reference files with a show/hide toggle for the viewer), requirements (status icon, evidence
+  on hover, add / edit / archive, confirm a *proposed* one), print settings (printer, material,
+  orientation per part with the automatic suggestion and its reason; incompatible combinations
+  are flagged), parameter sliders with **Rebuild**, the status (checks, iteration, mass),
+  pending change requests, **Apply changes with Claude**, **Copy cmd for VS Code** and the
+  downloads (STL, STEP, SVG, zip).
+- **Viewer** (right): the same three-cad-viewer as OCP CAD Viewer in VS Code, with its measure
+  tools (**Measure**: distance and angle between two faces, edges or vertices; **Properties**:
+  one element). Design view (parts as assembled, ghosted refs) or print view (print
+  orientation on the printer's bed with the build volume, overhangs in red), clipping, and a
+  permanent bounding-box overlay per part. Tabs show the technical drawing (zoom with the
+  wheel, drag to pan) and the renders. The Claude run log opens at the bottom.
+
+Light or dark follows the system setting. The API has interactive docs at
+<http://localhost:8765/docs>.
+
+![Web UI: project browser, project panel, viewer with the run log of a finished Claude run](setup/m7-evidence/13-claude-done.png)
 
 The web app works on the same files as the chat. Every edit from it is traceable:
 
@@ -158,7 +179,15 @@ The web app works on the same files as the chat. Every edit from it is traceable
   Headless runs on a subscription plan draw from the separate monthly **Agent SDK credit**,
   not from the interactive limits. The alternative is to type `/cad-apply <slug>` in the
   Claude Code chat in VS Code.
-- Changes made in VS Code (by you or by Claude) reach the browser within about a second.
+- Changes made in VS Code (by you or by Claude) reach the browser within about a second: a
+  changed `model.py` shows a "changed after the last build" note, and every build reloads the
+  viewer (the camera stays where it was).
+
+Other commands: `cad serve --projects-dir examples` shows the golden examples instead of
+`projects/` (edits there change the regression suite, so only look). `cad serve --dev` also
+starts the Vite dev server with hot reload on port 5173 for work on the frontend
+(`webapp/frontend`, React + TypeScript; `npm run build --prefix webapp/frontend` rebuilds what
+`cad serve` serves; the container does this once when it is created).
 
 The app has no login: it is meant for this machine only. It refuses requests whose `Host` is
 not `localhost`/`127.0.0.1` and changes coming from other web sites (by their `Origin`).
