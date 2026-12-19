@@ -9,8 +9,11 @@
     /Group/print/<part>/bed         bed plate of the selected printer (z <= 0)
     /Group/print/<part>/volume      build volume edges
 
-Print groups of several parts are placed side by side along X. The web UI toggles
-the groups (design vs. print view, bed, overhangs, refs).
+In the print group the origin is the front-left corner of the bed, as on the printer: the
+bed spans x 0..width, y 0..depth, and the part stands in its middle on z = 0. Several parts
+get one bed each, side by side along X. Without a fitting printer the part's own footprint
+starts at the origin. The web UI toggles the groups (design vs. print view, bed, overhangs,
+refs).
 """
 
 from __future__ import annotations
@@ -66,8 +69,9 @@ def build_scene(
     x = 0.0
     for i, (name, shape) in enumerate(placed.items()):
         volume = printer_volumes.get(name)
-        width = volume[0] if volume else shape.bounding_box().size.X
-        offset = Pos(x + width / 2, 0, 0)
+        size = shape.bounding_box().size
+        width, depth = (volume[0], volume[1]) if volume else (size.X, size.Y)
+        offset = Pos(x + width / 2, depth / 2, 0)  # `placed` is centred on the origin in XY
         group = [labeled(shape.moved(offset), name, part_color(i))]
         faces = [shape.faces()[k] for k in overhang_faces.get(name, [])]
         if faces:

@@ -211,7 +211,10 @@ export function CadViewer(props: Props) {
           defaultOpacity: 0.5,
           normalLen: 0,
         },
-        { up: "Z", axes: false, axes0: true, grid: [true, false, false], ortho: true, collapse: 1, ...camera },
+        // centerGrid: the XY grid lies in z = 0 through the origin, where the parts stand.
+        // three-cad-viewer's default draws it as a floor half the grid size lower, so every
+        // model looked like it floated above it.
+        { up: "Z", axes: false, axes0: true, grid: [true, false, false], centerGrid: true, ortho: true, collapse: 1, ...camera },
       );
       viewer.setTheme("browser");
       viewer.glassMode(true);

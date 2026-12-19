@@ -54,6 +54,7 @@ happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-ev
 | D-044 | `cad toolchain upgrade` with rollback; upgrade dry run | M8 |  |
 | D-045 | Guard hook: bypass review | M8 |  |
 | D-046 | CI, web UI smoke test, deterministic live sync | M8 |  |
+| D-047 | Viewer grid through the origin; print view origin at the bed corner | M8 |  |
 
 ## D-001 Interview decisions (2026-12-18)
 Context: Requirements interview with the owner before implementation.
@@ -1076,3 +1077,22 @@ Local result (this container, 2026-12-19): `bash .github/ci.sh` passed in 2.5 mi
 Consequences: A pin change without `uv lock`, an unformatted file, a changed golden report or
 a broken UI flow fails CI. The README links the CI badge relative to the repo, so it works for
 any owner or fork.
+
+## D-047 Viewer grid through the origin; print view origin at the bed corner (2026-12-19)
+Context: Owner feedback: the model always seemed to float in the air, away from the origin.
+The parts were not: every model stands on z = 0 in design coordinates. three-cad-viewer and
+OCP CAD Viewer draw the XY grid as a floor by default (`centerGrid: false`), half the grid size
+below the origin, so the parts hovered tens of millimetres above it. In the print view the bed
+spanned x 0..w but y -d/2..d/2, so the origin sat in the middle of its left edge.
+Decision:
+- Web viewer (`CadViewer.tsx`) and VS Code preview (`show(..., axes0=True, center_grid=True)`):
+  the XY grid lies in z = 0 through the origin, where the parts stand.
+- Print view (`tessellate.build_scene`): the origin is the front-left corner of the bed, as on
+  the printer; the bed spans x 0..w, y 0..d, the part stands in its middle. Without a fitting
+  printer, the part's footprint starts at the origin. Several parts keep one bed each along X.
+  Test: `test_print_view_origin_is_the_front_left_bed_corner`.
+- Not changed: design coordinates (each model.py's choice, mostly centred in XY on z = 0), the
+  STL (centred in XY on z = 0; slicers place it themselves) and the VS Code preview's bed,
+  which stays centred under the assembled parts as context.
+Consequences: Grid labels in the print view read bed coordinates. Existing projects need a
+rebuild (`cad build`) for the new print scene; the grid change needs no rebuild.

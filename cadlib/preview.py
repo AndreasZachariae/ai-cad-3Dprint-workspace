@@ -80,7 +80,8 @@ def _show(groups: list[Any], names: list[str], port: int) -> None:
     from ocp_vscode import show
 
     with contextlib.redirect_stdout(sys.stderr):
-        show(*groups, names=names, port=port)
+        # The XY grid through the origin (z = 0, where the parts stand), not a floor below them.
+        show(*groups, names=names, port=port, axes0=True, center_grid=True)
 
 
 def _printer_group(parts: dict[str, Any], layout: dict[str, Any]):

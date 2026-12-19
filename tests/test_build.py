@@ -328,3 +328,32 @@ def test_adapter_fixture_is_reproducible(tmp_path: Path):
         new, old = import_step(tmp_path / name), import_step(committed / name)
         assert new.volume == pytest.approx(old.volume, rel=1e-9), name
         assert tuple(new.bounding_box().size) == pytest.approx(tuple(old.bounding_box().size))
+
+
+def test_print_view_origin_is_the_front_left_bed_corner(monkeypatch):
+    """Print group: bed x 0..w, y 0..d, z <= 0; the part stands in its middle on z = 0."""
+    from build123d import Box
+
+    from cadlib import orientation, tessellate
+
+    captured = {}
+
+    def fake_export(_, design, printing, names):
+        captured["print"] = printing
+        return "{}"
+
+    monkeypatch.setattr("ocp_tessellate.convert.export_three_cad_viewer_js", fake_export)
+    part = Box(40, 20, 10)
+    placed = part.moved(orientation.placement(part, (0, 0, 0)))  # centred in XY, on z = 0
+    tessellate.build_scene({"a": part, "b": part}, {"a": placed, "b": placed}, {},
+                           {"a": (180.0, 160.0, 180.0), "b": None}, {})  # fmt: skip
+
+    group_a, group_b = captured["print"].children
+    shapes = {s.label: s.bounding_box() for s in group_a.children}
+    bed, a = shapes["bed"], shapes["a"]
+    assert (bed.min.X, bed.min.Y, bed.max.Z) == pytest.approx((0, 0, 0))
+    assert (bed.max.X, bed.max.Y) == pytest.approx((180, 160))
+    assert (a.center().X, a.center().Y, a.min.Z) == pytest.approx((90, 80, 0))
+    # No fitting printer: the part's own footprint starts at the origin of its slot.
+    b = group_b.children[0].bounding_box()
+    assert (b.min.X, b.min.Y, b.min.Z) == pytest.approx((180 + tessellate.GAP_MM, 0, 0))
