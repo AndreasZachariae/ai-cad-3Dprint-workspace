@@ -5,8 +5,8 @@ extension (devcontainer.json), three-cad-viewer (npm), the vendored skills and t
 offline docs. `toolchain/toolchain.lock.json` records the verified state, and
 `cad doctor` checks that everything on disk and in the venv still matches it.
 
-`cad toolchain upgrade` (M8) will bump pins and call `write_lock()` only after the
-golden regression suite passes.
+`cad toolchain upgrade` (cadlib.upgrade) bumps pins and writes the lock only after the
+golden regression suite passes; otherwise it rolls back.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import dataclasses
 import datetime as dt
 import fnmatch
 import hashlib
+import importlib
 import importlib.metadata
 import io
 import json
@@ -508,34 +509,42 @@ def write_lock() -> Path:
     return LOCK_PATH
 
 
-def run_golden(log: Callable[[str], None] = print, record: bool = True) -> bool:
-    """Build every golden example against expected.json (spec §7.3, §15) and record it.
+def golden_regression(log: Callable[[str], None] = print) -> tuple[bool, dict]:
+    """Build every golden example against expected.json (spec §7.3, §15).
 
-    Runs the pytest golden test in a subprocess. Only the lock's `golden_regression` entry
-    changes; pins, hashes and docs are left as they are.
+    Runs the pytest golden test in a subprocess, so it uses the packages installed right now
+    (also right after an upgrade re-synced the venv). Returns (passed, lock entry).
     """
-    import subprocess
-
     cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
            "tests/test_build.py::test_golden_example"]  # fmt: skip
     log("$ " + " ".join(cmd[2:]))
     result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=900)
     lines = [line for line in result.stdout.splitlines() if line.strip()]
-    tail = lines[-1] if lines else result.stderr.strip()[-200:]
+    tail = (lines[-1] if lines else result.stderr.strip()[-200:]).strip("= ")
     passed = result.returncode == 0
-    examples = sorted(p.parent.name for p in (ROOT / "examples").glob("*/expected.json"))
     if not passed:
         for line in lines[-30:]:
             log(line)
-    log(f"golden regression {'passed' if passed else 'FAILED'}: {tail.strip('= ')}")
+    log(f"golden regression {'passed' if passed else 'FAILED'}: {tail}")
+    importlib.invalidate_caches()
+    entry = {
+        "date": dt.date.today().isoformat(),
+        "result": tail if passed else f"FAILED: {tail}",
+        "examples": sorted(p.parent.name for p in (ROOT / "examples").glob("*/expected.json")),
+        "build123d": installed_version("build123d"),
+    }
+    return passed, entry
+
+
+def run_golden(log: Callable[[str], None] = print, record: bool = True) -> bool:
+    """`cad toolchain golden`: run the golden regression and record it in the lock.
+
+    Only the lock's `golden_regression` entry changes; pins, hashes and docs stay as they are.
+    """
+    passed, entry = golden_regression(log)
     if record and LOCK_PATH.is_file():
         lock = read_lock()
-        lock["golden_regression"] = {
-            "date": dt.date.today().isoformat(),
-            "result": tail.strip("= ") if passed else f"FAILED: {tail.strip('= ')}",
-            "examples": examples,
-            "build123d": installed_version("build123d"),
-        }
+        lock["golden_regression"] = entry
         LOCK_PATH.write_text(json.dumps(lock, indent=2) + "\n")
         log(f"recorded in {LOCK_PATH.relative_to(ROOT)}")
     return passed
@@ -805,7 +814,9 @@ def check_render(timeout: float = 120) -> list[Check]:
     return [_ok(f"off-screen PNG render works without a display ({window})")]
 
 
-def doctor(quiet: bool = False, out: Callable[[str], None] = print) -> int:
+def doctor(quiet: bool = False, out: Callable[[str], None] = print, vscode: bool = True) -> int:
+    """All checks; `vscode=False` leaves out the installed VS Code extensions (CI, and the
+    upgrade's verify step, which runs before a container rebuild could install a new one)."""
     checks: list[Check] = []
     checks += check_container()
     if not LOCK_PATH.is_file():
@@ -822,7 +833,8 @@ def doctor(quiet: bool = False, out: Callable[[str], None] = print) -> int:
                 slow_mcp = pool.submit(check_mcp, lock)
                 slow_render = pool.submit(check_render)
                 checks += check_versions(lock)
-                checks += check_extensions(lock)
+                if vscode:
+                    checks += check_extensions(lock)
                 checks += check_npm(lock)
                 checks += check_vendored(lock)
                 checks += check_docs(lock)

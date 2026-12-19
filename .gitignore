@@ -27,6 +27,9 @@ htmlcov/
 # --- Node / frontend -----------------------------------------------------------
 node_modules/
 webapp/frontend/dist/
+# Playwright smoke test output (npm run smoke)
+webapp/frontend/test-results/
+webapp/frontend/playwright-report/
 *.tsbuildinfo
 
 # --- Devcontainer ---------------------------------------------------------------

@@ -6,8 +6,9 @@ Every project command prints a short summary, or JSON with `--json`.
 
 Exit codes: 0 ok · 1 checks failed (error severity) · 2 build failed or bad usage.
 `cad request` and `cad changelog` support the Claude workflow (M4, spec §10).
-`cad preview` shows a project in OCP CAD Viewer (M5, spec §12). `cad serve` starts the web
-web UI (M6/M7, spec §13; `webapp/`); `cad toolchain upgrade` arrives in M8.
+`cad preview` shows a project in OCP CAD Viewer (M5, spec §12). `cad serve` starts the
+web UI (M6/M7, spec §13; `webapp/`). `cad toolchain upgrade` changes the locked toolchain with
+a full regression and rolls back on failure (M8, spec §7.3).
 """
 
 from __future__ import annotations
@@ -58,6 +59,12 @@ def _toolchain(args: argparse.Namespace) -> int:
         return 0
     if args.action == "golden":
         return 0 if toolchain.run_golden(record=not args.no_record) else 1
+    if args.action in ("upgrade", "outdated"):
+        from cadlib import upgrade
+
+        if args.action == "outdated":
+            return upgrade.outdated()
+        return upgrade.upgrade(args.components, dry_run=args.dry_run)
     if args.action == "lock":
         path = toolchain.write_lock()
         print(f"Wrote {path.relative_to(toolchain.ROOT)}. Run `cad doctor` to verify.")
@@ -454,6 +461,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = sub.add_parser("doctor", help="verify the toolchain against toolchain.lock.json")
     doctor.add_argument("--quiet", action="store_true", help="print problems only")
+    doctor.add_argument(
+        "--no-vscode",
+        action="store_true",
+        help="skip the installed VS Code extensions (CI; right after an upgrade)",
+    )
 
     tool = sub.add_parser("toolchain", help="toolchain lock, docs and skills (spec §7)")
     tool_sub = tool.add_subparsers(dest="action", required=True)
@@ -465,6 +477,22 @@ def build_parser() -> argparse.ArgumentParser:
         "golden", help="build the golden examples against expected.json and record the result"
     )
     golden.add_argument("--no-record", action="store_true", help="do not update the lock file")
+    tool_sub.add_parser(
+        "outdated", help="show locked vs. latest stable versions (network, changes nothing)"
+    )
+    upg = tool_sub.add_parser(
+        "upgrade",
+        help="bump pins, re-vendor skills and docs, run the golden regression, lock — or roll back",
+        description="Upgrade toolchain components together (spec §7.3). Only on the owner's "
+        "request. Every failure rolls back to the snapshot taken before the first change.",
+    )
+    upg.add_argument(
+        "components",
+        nargs="*",
+        metavar="NAME[==VERSION]",
+        help="components to change (default: all, to their latest stable release)",
+    )
+    upg.add_argument("--dry-run", action="store_true", help="run every step, then roll back anyway")
     return parser
 
 
@@ -488,7 +516,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "doctor":
         from cadlib import toolchain
 
-        return toolchain.doctor(quiet=args.quiet)
+        return toolchain.doctor(quiet=args.quiet, vscode=not args.no_vscode)
     if args.command == "toolchain":
         return _toolchain(args)
     if args.command in COMMANDS:

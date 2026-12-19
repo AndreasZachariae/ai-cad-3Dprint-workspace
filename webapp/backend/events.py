@@ -10,7 +10,7 @@ import asyncio
 import itertools
 import logging
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -151,13 +151,16 @@ async def watch_projects(
     stop: asyncio.Event,
     debounce_ms: int = 300,
     output_quiet_s: float = 1.0,
+    building: Callable[[str], bool] = lambda slug: False,
 ) -> None:
     """Publish `project_changed` for changes below `root`, grouped per project.
 
     Source changes (model.py, project.yaml, requests, inputs, ...) go out after the
     `debounce_ms` debounce. Changes that only touch build results (`output/`, `report.md`;
     a dozen files per build) are held back until they have been quiet for `output_quiet_s`,
-    so the UI reloads the viewer once per build, not once per file.
+    so the UI reloads the viewer once per build, not once per file. While `building(slug)` is
+    true (a build the server started), they are held until it ends, however long the pauses
+    between the build's writes are (D-040, M8: a slow machine paused for more than 1 s).
     """
     from watchfiles import awatch
 
@@ -171,7 +174,8 @@ async def watch_projects(
         while not stop.is_set():
             await asyncio.sleep(0.1)
             now = loop.time()
-            for slug in [s for s, t in last_change.items() if now - t >= output_quiet_s]:
+            quiet = [s for s, t in last_change.items() if now - t >= output_quiet_s]
+            for slug in [s for s in quiet if not building(s)]:
                 last_change.pop(slug, None)
                 payload = held.pop(slug, None)
                 if payload:

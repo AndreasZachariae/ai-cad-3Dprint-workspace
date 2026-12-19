@@ -1,0 +1,35 @@
+# CI (spec §15): build the devcontainer image and run .github/ci.sh inside it:
+# uv lock check, ruff, pytest, `cad build` of every golden example, frontend build,
+# the web UI smoke test and `cad doctor`. No Claude calls (no login, no API key here).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  devcontainer:
+    name: checks in the devcontainer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # Builds .devcontainer/ (Dockerfile + features), runs postCreateCommand
+      # (uv sync, npm ci + build, cad doctor), then runCmd as the remote user.
+      - uses: devcontainers/ci@v0.3
+        with:
+          push: never
+          # Lets ci.sh fold each step into a log group.
+          env: |
+            GITHUB_ACTIONS=true
+          runCmd: bash .github/ci.sh

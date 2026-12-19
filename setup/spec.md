@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.1 (from interview, 2026-12-18) |
+| Version | 0.1 (from interview, 2026-12-18); **implemented** M0–M8 (2026-12-19), see `setup/decisions.md` |
 | Owner | Andreas Zachariae |
 | Repo | `ai-cad-3Dprint-workspace` (GitHub, **public**) |
 | Audience | Claude Code, which builds this repo milestone by milestone, and the owner as reviewer |

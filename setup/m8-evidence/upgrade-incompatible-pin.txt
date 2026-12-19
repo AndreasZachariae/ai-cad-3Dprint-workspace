@@ -1,0 +1,18 @@
+plan  build123d: 0.13.0 -> 0.15.0
+snapshot -> /tmp/cad-upgrade-bija9cix
+pin   pyproject.toml: build123d 0.13.0 -> 0.15.0
+$ uv lock
+
+REJECTED at step 'resolve (uv lock)' after 2 s: build123d 0.13.0 -> 0.15.0
+  | error: No solution found when resolving dependencies
+  |   cause: Because bd-warehouse>=0.4.0 depends on build123d>=0.12.0,<0.14.0 and your project depends on bd-warehouse==0.4.0, we can conclude that your project depends on build123d>=0.12.0,<0.14.0.
+  |          And because your project depends on build123d==0.15.0, we can conclude that your project's requirements are unsatisfiable.
+Rolling back.
+rollback: pins, uv.lock, lock file, skills and docs restored from the snapshot
+$ uv sync --frozen
+$ cad doctor --no-vscode
+rollback: venv re-synced, `cad doctor --no-vscode` passes. Nothing changed.
+
+real	0m7.767s
+user	0m19.078s
+sys	0m2.449s

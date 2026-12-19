@@ -1,7 +1,7 @@
 ---
 name: cad-toolchain
 description: Check, explain and maintain the locked CAD toolchain (build123d, build123d-mcp, ocp_vscode, three-cad-viewer, vendored skills and offline docs) with `cad doctor` and `cad toolchain`. Use when the session start says "Toolchain out of sync", when the owner asks about versions, or asks to refresh docs or upgrade.
-argument-hint: [status | docs | skills | golden | upgrade]
+argument-hint: [status | docs | skills | golden | outdated | upgrade]
 ---
 
 # /cad-toolchain — locked toolchain (spec §7)
@@ -39,18 +39,34 @@ when doctor says docs or skills are missing or changed. Commit the result as
 `cad toolchain golden` builds the four `examples/` against their `expected.json` and records
 the date and result in the lock file. Report what failed (example, metric, expected vs. got).
 
+## outdated
+
+`cad toolchain outdated` lists the locked and the latest stable version of every component
+(network, changes nothing). A newer release is usable only if all components accept it
+together; say which constraint blocks it if you know (`setup/decisions.md`, D-011).
+
 ## upgrade
 
-The automated `cad toolchain upgrade` (bump → `uv lock` → reinstall → skills → docs → API index
-→ golden regression → lock, with rollback) arrives in M8. Until then:
+Only when the owner asked for an upgrade in this conversation (spec §7.3).
 
-1. Say that it is not automated yet, and show what would change: the current pins
-   (`cad toolchain status`) and, if the owner wants, the latest releases (web search; no
-   pre-releases, spec §7).
-2. Do not edit `pyproject.toml` or `uv.lock` in this skill. A manual upgrade is a separate,
-   explicit task from the owner, logged in `setup/decisions.md`, and must end with
-   `cad toolchain docs`, `cad toolchain skills`, `cad toolchain lock`,
-   `cad toolchain golden` and a green `cad doctor`.
+1. Show the plan first: `cad toolchain outdated`, then propose the exact components, e.g.
+   `cad toolchain upgrade build123d==0.15.0 build123d-mcp==0.4.0`. Components that constrain
+   each other must move together (build123d with build123d-mcp and bd_warehouse; ocp_vscode
+   with ocp-viewer-core, ocp-tessellate, three-cad-viewer and the OCP CAD Viewer extension).
+2. Recommend `--dry-run` first: it runs every step and rolls back anyway. Then the real run.
+   Both take several minutes (network: PyPI, npm, GitHub) and re-sync the shared venv, so a
+   running `cad serve` or MCP session should be restarted afterwards.
+3. The command does everything: snapshot → pins → `uv lock` → `uv sync --frozen` → npm
+   install + frontend build (npm pins only) → skills → docs + API index → golden regression →
+   lock → `cad doctor --no-vscode`. Any failure rolls back to the snapshot and re-syncs the
+   venv. Exit 0 upgraded (or dry run passed), 1 rejected and rolled back, 2 bad request or
+   rollback incomplete (the snapshot path is printed: report it, change nothing else).
+4. On a rejection, report the step and the quoted reason (for `uv lock` it names the
+   conflicting requirement). Do not edit pins by hand to get around it.
+5. After a real upgrade: log it in `setup/decisions.md` (versions, what the golden run said,
+   anything the docs diff shows that matters for modeling), tell the owner to rebuild the
+   container if the OCP CAD Viewer pin moved, and commit only if asked, as
+   `toolchain: upgrade <summary>` (the command prints it).
 
 ## Reply
 

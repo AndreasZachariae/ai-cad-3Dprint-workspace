@@ -118,7 +118,11 @@ def create_app(
         runs.recover(list_projects(root))
         stop = asyncio.Event()
         watcher = (
-            asyncio.create_task(watch_projects(root, bus, stop, debounce_ms)) if watch else None
+            asyncio.create_task(
+                watch_projects(root, bus, stop, debounce_ms, building=builds.is_running)
+            )
+            if watch
+            else None
         )
         try:
             yield

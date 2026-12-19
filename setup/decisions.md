@@ -1,6 +1,59 @@
 # Decisions log
 
-Format: `## D-<nnn> <title> (<date>)` → Context · Decision · Consequences.
+Format: `## D-<nnn> <title> (<date>)` → Context · Decision · Consequences. Entries are a log:
+they are not rewritten when a later decision changes them; the index says where that
+happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-evidence/`.
+
+## Index
+
+| ID | Decision | Milestone | Later changes |
+|---|---|---|---|
+| D-001 | Interview decisions | M0 |  |
+| D-002 | Base image and container tooling | M0 |  |
+| D-003 | Venv location and dependency baking | M0 |  |
+| D-004 | Initial uv.lock generated on the host via Docker | M0 |  |
+| D-005 | Firewall fetched at a pinned commit, not vendored, disabled | M0 |  |
+| D-006 | Guard hook design | M0 | extended by D-045 (bypass review) |
+| D-007 | Package layout and build backend | M0 |  |
+| D-008 | Known conflict for M1: build123d-mcp vs. build123d 0.14 | M0 | resolved by D-011 |
+| D-009 | Owner confirmations after the M0 scaffold | M0 |  |
+| D-010 | M0 completion fixes in the container | M0 |  |
+| D-011 | Toolchain version pins | M1 | upgrade path: D-044 |
+| D-012 | build123d-mcp from the repo venv | M1 |  |
+| D-013 | Off-screen PNG renderer: pyvista on VTK EGL | M1 |  |
+| D-014 | Web viewer data path: ocp_tessellate → three-cad-viewer 5.2.2 | M1 | Playwright smoke test: D-046 |
+| D-015 | Skill adoption | M1 |  |
+| D-016 | OCP CAD Viewer in VS Code | M1 |  |
+| D-017 | Offline docs format and location | M1 |  |
+| D-018 | Lock file and `cad doctor` design | M1 | `upgrade` and `doctor --no-vscode`: D-044 |
+| D-019 | Container helper script and cached VS Code server | M1 |  |
+| D-020 | cadlib dependencies and CLI | M2 |  |
+| D-021 | Printer volumes and material values verified | M2 |  |
+| D-022 | Hardware data from bd_warehouse, insert brand default | M2 |  |
+| D-023 | Build pipeline in a worker subprocess | M2 |  |
+| D-024 | Requirement checks and `measures()` | M2 |  |
+| D-025 | Print orientation and printer selection, M2 version | M2 | extended by D-028 |
+| D-026 | Outputs: renders, scene, checks | M2 |  |
+| D-027 | Drawings: build123d projection + drafting helpers | M3 |  |
+| D-028 | Print orientation, M3 version | M3 |  |
+| D-029 | Strength hand calculations | M3 |  |
+| D-030 | M3 golden examples | M3 |  |
+| D-031 | CLAUDE.md and the workflow skills | M4 |  |
+| D-032 | Change requests | M4 |  |
+| D-033 | Iterations, changelog and commits | M4 | `cad toolchain golden` is the upgrade's regression step (D-044) |
+| D-034 | M4 dry runs and what they found | M4 | M6 item resolved by D-036 |
+| D-035 | VS Code integration | M5 | `cad serve` placeholder replaced in M6 (D-037) |
+| D-036 | project.yaml: minimal text edits | M6 |  |
+| D-037 | Web backend: structure and API | M6 |  |
+| D-038 | Headless Claude runs | M6 |  |
+| D-039 | Local-only guards without login | M6 |  |
+| D-040 | Live sync | M6 | build output held until a server build ends: D-046 |
+| D-041 | Web frontend: stack and structure | M7 | CI frontend check: D-046 |
+| D-042 | Viewer integration | M7 |  |
+| D-043 | `cad serve` options, stale-build hint, emptied YAML maps | M7 |  |
+| D-044 | `cad toolchain upgrade` with rollback; upgrade dry run | M8 |  |
+| D-045 | Guard hook: bypass review | M8 |  |
+| D-046 | CI, web UI smoke test, deterministic live sync | M8 |  |
 
 ## D-001 Interview decisions (2026-12-18)
 Context: Requirements interview with the owner before implementation.
@@ -909,3 +962,117 @@ Decision:
   back to flow style; test `test_emptied_collections_with_comments_round_trip` (fails without
   the fix) checks that set + remove gives back the original text.
 Consequences: The examples' `params: {}` has no comment, which is why the M6 tests missed it.
+
+## D-044 `cad toolchain upgrade` with rollback; upgrade dry run (2026-12-19)
+Context: Spec §7.3, M8 task 1. Upstream on 2026-12-19 (`cad toolchain outdated`): every locked
+component is at its latest stable release except build123d (0.15.0), which build123d-mcp 0.3.92
+and bd_warehouse 0.4.0 still cap at `<0.14` (as in D-011).
+Decision:
+- `cadlib/upgrade.py`, `cad toolchain upgrade [NAME[==VERSION] ...] [--dry-run]`. Components are
+  the lock's `python` and `npm` entries; no name means all of them at their latest stable
+  release (PyPI: newest non-yanked, non-pre-release; npm: the `latest` tag). It refuses to start
+  when the pins already differ from the lock.
+- Order: snapshot (pyproject.toml, uv.lock, the lock, devcontainer.json, package.json +
+  package-lock.json, `toolchain/docs`, `toolchain/third_party`, `.claude/skills/b123d-*`) →
+  pins → `uv lock` → `uv sync --frozen` → `npm install` + frontend build (npm pins only) →
+  `cad toolchain skills` → `cad toolchain docs` (+ API index) → golden regression →
+  `cad toolchain lock` (refuses unless installed = pinned) + the golden result → `cad doctor
+  --no-vscode`. Any failure, Ctrl+C or a bad pin edit restores the snapshot, re-syncs the venv
+  (`npm ci` + build if npm moved) and verifies with `cad doctor --no-vscode`. A failed rollback
+  keeps the snapshot and says where (exit 2). Exit 1 = rejected and rolled back.
+- Steps after the venv changes run in subprocesses: the running process keeps the old modules.
+  `toolchain.golden_regression()` is split out of `run_golden()` so the upgrade can record the
+  golden result in the lock it writes.
+- `ocp_vscode` moves the `bernhard-42.ocp-cad-viewer@` pin in devcontainer.json with it (D-011).
+  The extension's own compatibility with the host's VS Code is not checked; the upgrade says
+  to rebuild the container.
+- `cad doctor --no-vscode` skips the installed VS Code extensions: they cannot match before a
+  container rebuild, and CI has no VS Code.
+- `cad toolchain outdated` shows locked vs. latest stable and changes nothing.
+Dry runs (output in `setup/m8-evidence/`):
+- Incompatible pin, `cad toolchain upgrade build123d==0.15.0`: rejected at `uv lock` after 2 s
+  with uv's reason (bd-warehouse 0.4.0 needs build123d `>=0.12,<0.14`), rolled back, doctor
+  green; pyproject.toml, uv.lock and the lock file byte-identical (sha256).
+- Full path, simulated with a pin change (nothing is upgradable upstream):
+  `cad toolchain upgrade pyvista==0.49.2 --dry-run` ran every step in 152 s: `uv lock`,
+  `uv sync` (pyvista 0.49.2 installed: `cad toolchain lock` only succeeds when installed =
+  pinned), skills and docs fetched again, golden regression 4 passed, lock written, doctor green;
+  then rolled back and re-synced (pyvista 0.49.3), files byte-identical, `git status` clean.
+- `tests/test_upgrade.py` (20 tests) fails every step in turn with fake steps and checks that
+  the repo tree is restored byte for byte, including new skill and docs folders.
+Consequences: The cad-toolchain skill drives upgrades (plan with `outdated`, `--dry-run` first,
+log the result here). An upgrade re-syncs the shared venv: restart `cad serve` and MCP sessions.
+
+## D-045 Guard hook: bypass review (2026-12-19, extends D-006)
+Context: M8 task 5. Probing the M0 guard with 31 commands that should be blocked let 28
+through, among them `shutil.rmtree('.')` from the repo root, `GIT_CONFIG_COUNT=1
+GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p`, `git --config-env=alias.p=VAR p`,
+`$(echo git) push`, `git-push`, `subprocess.run(['rm','-rf','projects/x'])`,
+`rsync --delete`, `tar --remove-files`, `bash evil.sh` and every Bash write into `.git/`.
+Decision:
+- `$(...)`, backticks and `<(...)` are analyzed on their own and replaced by an unresolvable
+  value, so a command word, git subcommand or target built at run time is judged as unknown
+  (blocked where it matters). A variable as command word is expanded; dashed `git-<cmd>` and
+  `git http-push` are git pushes; `export` and `VAR=` prefixes feed the alias lookup, which
+  now runs `git config` with the command's `-c`, `--config-env` and environment (so
+  `GIT_CONFIG_*`, `include.path`, `GIT_CONFIG_GLOBAL` are seen). Git aliases that run shell
+  commands (`!...`) are blocked, both when created and when used.
+- Scripts are read: `bash|sh|source|. FILE`, `./FILE`, `python|node|perl|ruby FILE`, `< FILE`
+  and heredocs are checked as shell commands or as code. A program piped into a shell or
+  interpreter, `sh -c "$(...)"` and `eval "$(...)"` are blocked as unverifiable. Quoted
+  heredocs fed to other commands (`cat > f <<'EOF'`) are data and not checked as commands.
+- Code (inline, scripts, heredocs): string lists such as `["git", "push"]` and string
+  literals with shell syntax are analyzed as commands; `git … push` in code is a push;
+  `rmtree`/`rmSync`/`rm_rf`/`os.rename`/... must have a literal path argument (a variable or
+  `'proj' + 'ects'` cannot be verified and is blocked), and the path is checked like `rm -r`.
+- New deletion paths: `rsync --delete*` (destination), `tar --remove-files`, `zip -m`,
+  `rename`, `git stash --all` (takes the gitignored inputs), `xargs rm -r|rmdir|mv` with
+  stdin targets, a `cd` to an unknown folder before a relative delete.
+- Rule 4 in Bash: redirections, `tee`, `cp`/`install`/`ln` (destination), `mv`, `sed -i`,
+  `dd of=`, `truncate`, `touch`, `chmod` into `.git/`, and file writes in code. `rm` inside
+  `.git/` stays allowed (a stale `index.lock`).
+- `gh api` writes (non-GET, or fields without `-X GET`) to `git/refs|commits|trees|blobs|tags`,
+  `contents`, `merges`, `pulls`, and GraphQL mutations such as `createCommitOnBranch` count
+  as pushes.
+- Nesting deeper than 8 levels is blocked (it was allowed before).
+Tests: `tests/test_guard.py` 148 → 258 cases: every probe, scripts and heredocs, commands
+that look similar but must stay allowed (`git stash -u`, `cp .git/config /tmp`, `a.push(1)`
+in Node, `rm -f .git/index.lock`, quoted heredocs with backticks), and the repo's own scripts
+(`post-create.sh`, `ci.sh`, `session_start.sh`, `container.sh`).
+Consequences: More false positives: a grep pattern or message that contains `$(...)` with a
+push or delete is analyzed as code; a script with `rmtree(variable)` is blocked; the guard's
+own source cannot be run as a script. Claude rewords (the block message says how) or uses the
+Edit/Write tools. It stays a safety net: a program that builds its commands from data (base64,
+network) cannot be verified statically. VS Code forwards the host's git credentials into the
+container, so the guard and `permissions.deny` are what stand between Claude and a push.
+Two false positives found while writing this milestone were fixed and are tested: a path in
+command position is read as a script only if it is executable (a quoted `Path('x.md')` in
+`python -c` made the guard read a Markdown file as shell), and an escaped \` is a literal
+backtick.
+
+## D-046 CI, web UI smoke test, deterministic live sync (2026-12-19)
+Context: Spec §15, M8 tasks 2 and 3.
+Decision:
+- `.github/workflows/ci.yml` (push to main, pull requests, manual): `devcontainers/ci@v0.3`
+  builds `.devcontainer/` (image + features, postCreateCommand) and runs `.github/ci.sh` in it
+  as the remote user. One script for CI and local runs: `uv lock --check`, `uv sync --frozen`,
+  `ruff check` + `ruff format --check`, `pytest`, `cad build` of every golden example (fails if
+  a committed `examples/*/report.md` changes), `npm ci` + `npm run build`, the smoke test, and
+  `cad doctor --no-vscode`. No Claude calls; no secrets; `permissions: contents: read`. The
+  image is not cached between runs (it would need a registry push), so every run builds it.
+- Playwright smoke test (`webapp/frontend/e2e/`, `npm run smoke`, `@playwright/test` 1.66.1
+  pinned): a temporary copy of `examples/mounting-plate` is built and served by `cad serve`;
+  the test opens the project, waits for the viewer canvas and the bbox overlay, adds a
+  requirement in the UI and checks `project.yaml`, `requirements.md` and the pending request
+  on disk, with no page errors. Headless Chromium with SwiftShader; `playwright install
+  --only-shell chromium` downloads the browser (not in the image; its libraries are, D-014).
+- A flaky test surfaced while preparing CI: `test_sse_build_output_is_coalesced` got 4 events
+  instead of at most 3 under load, because a build that paused for more than 1 s between writes
+  flushed its held output early (D-040). `watch_projects` now holds build output while the
+  server's own build of that project runs (`BuildManager.is_running`) and flushes it when the
+  build ends; the 1 s quiet timer still covers terminal builds. Passed 3 × in parallel.
+Local result (this container, 2026-12-19): `bash .github/ci.sh` passed in 2.5 min (610 tests,
+4 examples, reports unchanged, doctor 20/20). The GitHub run needs the owner's push.
+Consequences: A pin change without `uv lock`, an unformatted file, a changed golden report or
+a broken UI flow fails CI. The README links the CI badge relative to the repo, so it works for
+any owner or fork.

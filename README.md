@@ -1,5 +1,7 @@
 # ai-cad-3Dprint-workspace
 
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
 A monorepo for small, parametric CAD projects for FDM 3D printing, written with
 [build123d](https://github.com/gumyr/build123d) and iterated by
 [Claude Code](https://code.claude.com). For each project you describe the part (text,
@@ -8,8 +10,34 @@ parametric build123d script and runs a build → render → measure → check �
 until the requirements are met. The outputs are print-ready STL, editable STEP, a
 technical drawing (SVG) and a report.
 
-> **Status:** under construction (milestone M5: VS Code integration). See `setup/spec.md`
-> for the full design.
+You work with it in two places that share the same files: the Claude Code chat in VS Code,
+and a local web app with a 3D viewer, measure tools, requirement editor and parameter
+sliders.
+
+![Web UI: project browser, project panel with requirements, 3D viewer and the log of a finished Claude run](setup/m7-evidence/13-claude-done.png)
+
+| | |
+|---|---|
+| ![Print view: the part in print orientation on the printer bed, overhangs in red](setup/m7-evidence/03-shelf-bracket-print-view.png) | ![Measuring the angle between two faces in the viewer](setup/m7-evidence/05-measure-angle.png) |
+| ![Technical drawing with the critical dimensions](setup/m7-evidence/07-drawing-tab.png) | ![VS Code: OCP CAD Viewer preview and the status bar buttons](setup/m5-evidence/vscode-preview.png) |
+
+> **Status:** all milestones of [`setup/spec.md`](setup/spec.md) (M0–M8) are implemented.
+> Design decisions and deviations: [`setup/decisions.md`](setup/decisions.md).
+
+## Quick start
+
+1. Clone the repo and open the folder in VS Code (the host needs only Docker and VS Code,
+   see below).
+2. **Dev Containers: Reopen in Container**. The first build takes a few minutes (CAD
+   libraries, Node, Claude Code, then `uv sync`, the web frontend build and `cad doctor`).
+3. In the container terminal: `claude`, and log in once (stored in a Docker volume).
+4. `cad doctor`: every line should say `ok` (it prints a one-line fix for anything else).
+5. `cad serve` (or the **Web UI** button in the status bar) and open
+   <http://localhost:8765>. To see something right away: `cad serve --projects-dir examples`
+   shows the four golden examples.
+6. Start your first part in the Claude Code chat:
+   `/cad-new A clip that holds three 6 mm cables under a desk, PETG` (put photos in `inbox/`
+   first), or use **New project** in the web app.
 
 ## Host requirements
 
@@ -23,14 +51,10 @@ technical drawing (SVG) and a report.
 Nothing else is installed on the host. Python, Node, uv, Claude Code and all CAD
 libraries live in the devcontainer.
 
-## First start
-
-1. Clone the repo and open the folder in VS Code.
-2. Run **Dev Containers: Reopen in Container** (or click the remote indicator in the
-   bottom-left corner). The first build takes a few minutes.
-3. In the container terminal, run `claude` once and log in. The login is stored in a
-   Docker volume and survives container rebuilds.
-4. Check the toolchain: `cad doctor`.
+If `cad doctor` reports a VS Code extension with a different version than the pin (VS Code
+sometimes installs or updates extensions on its own), run the `code --install-extension …`
+command it prints in a VS Code terminal. Everything else it checks (Python packages, the MCP
+server, off-screen rendering, skills and docs) comes from the image and `uv.lock`.
 
 ## Starting and rebuilding the container
 
@@ -73,6 +97,29 @@ docker rm -f $(docker ps -aq --filter "label=devcontainer.local_folder=$PWD")  #
 (`~/.vscode-server`). The VS Code server is downloaded only once, so later reconnects are
 fast. It is downloaded again only when VS Code on the host is updated, because the server
 must match the host's exact VS Code version.
+
+## Working with Claude
+
+Talk to Claude Code in the VS Code chat (inside the container). The workflow skills in
+`.claude/skills/` do the repetitive parts; [`CLAUDE.md`](CLAUDE.md) holds the rules Claude
+follows.
+
+| Ask | Skill | What happens |
+|---|---|---|
+| "Make me a cable clip for three 6 mm cables" | `/cad-new` | new `projects/<slug>/` from your text and the files in `inbox/`, requirements written down, first model, iteration 1 committed |
+| "Make the slot 1 mm wider", or edits made in the web app | `/cad-apply <slug>` | pending change requests + your instruction, model updated, iteration committed |
+| "Build the bracket" | `/cad-build <slug>` | `cad build` and a summary; changes nothing |
+| "What could go wrong with this part?" | `/cad-review <slug>` | an engineering review with ranked proposals; changes nothing |
+| "Are the CAD libraries up to date?" | `/cad-toolchain` | `cad doctor`, versions, upgrades on request |
+
+One **iteration** is at most five build rounds: Claude edits `model.py`, runs `cad build`,
+reads the report and looks at the renders, and repeats until every requirement is met (or
+explains what is still open). Then it writes `changelog.md` and makes one commit,
+`<slug>: iter <n> — <summary>`. It never pushes. Requirements Claude adds on its own are
+shown as *proposed* until you confirm them.
+
+Photos pasted into the chat are not files: drop them into `inbox/` (or upload them in the
+web app) so that the build, the web app and later sessions can use them.
 
 ## Working with projects
 
@@ -192,17 +239,68 @@ starts the Vite dev server with hot reload on port 5173 for work on the frontend
 The app has no login: it is meant for this machine only. It refuses requests whose `Host` is
 not `localhost`/`127.0.0.1` and changes coming from other web sites (by their `Origin`).
 
+## Toolchain: versions and upgrades
+
+build123d and its ecosystem change often, and docs or skills written for another version
+make Claude write broken code. So the CAD libraries (build123d, build123d-mcp, bd_warehouse,
+ocp_vscode, ocp-viewer-core, ocp-tessellate, pyvista), the web viewer (three-cad-viewer), the
+OCP CAD Viewer extension, the vendored skills and the offline API docs in `toolchain/docs/`
+are pinned **together** and recorded in `toolchain/toolchain.lock.json`.
+
+```bash
+cad doctor                   # everything installed matches the lock? (also runs at every Claude session start)
+cad toolchain status         # locked, pinned and installed versions; last golden regression
+cad toolchain outdated       # newer stable releases upstream (changes nothing)
+# for example, once a stable build123d-mcp release accepts build123d 0.15:
+cad toolchain upgrade build123d==0.15.0 build123d-mcp==<that version> --dry-run
+cad toolchain upgrade build123d==0.15.0 build123d-mcp==<that version>
+```
+
+`cad toolchain upgrade` bumps the pins, re-resolves `uv.lock`, re-installs the venv (and the
+npm package, if it changed), re-installs the skills, re-downloads the docs for the new
+versions, builds the four golden examples against their expected results and then writes
+the lock and runs `cad doctor`. If any step fails, it restores everything from a snapshot it
+took first and re-syncs the venv: the toolchain stays as it was. `--dry-run` runs every step
+and rolls back anyway. Without component names it tries everything at its latest stable
+release. Upgrades happen only when you ask (in the chat: `/cad-toolchain upgrade`). Example
+runs, including a rejected one: [`setup/m8-evidence/`](setup/m8-evidence/).
+
+## Tests and CI
+
+```bash
+bash .github/ci.sh           # what CI runs, in the container (about 3 minutes)
+pytest -q                    # unit tests, golden examples, web API, guard hook
+npm run smoke --prefix webapp/frontend   # web UI smoke test (headless Chromium)
+```
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) builds the
+devcontainer image and runs `.github/ci.sh` in it: `uv.lock` check, Ruff, pytest, `cad build`
+of every golden example (the committed reports must not change), the frontend type-check and
+build, the Playwright smoke test (open a project, the viewer renders, add a requirement) and
+`cad doctor`. CI never calls Claude.
+
 ## Safety rules for Claude
 
-Claude Code runs with hooks (`.claude/hooks/guard_bash.py`) that it cannot talk around.
-They block every command outside the container, all `git push` / PR creation, and the
-deletion or moving of project folders. Pushing is always done by you.
+Claude Code runs with a hook (`.claude/hooks/guard_bash.py`) that checks every shell command
+before it runs; Claude cannot talk it around. It blocks every command outside the container,
+all ways to push (`git push`, aliases, `gh pr create`, API writes, ...), deleting or moving
+project folders (`rm -r`, `mv`, `rsync --delete`, file operations in Python or Node, ...) and
+writing into `.git/`. It also reads the scripts a command runs, and it blocks commands it
+cannot verify (built at run time, or piped into a shell); Claude then runs the commands
+directly. Pushing is always done by you. This is a safety net, not a sandbox:
+`tests/test_guard.py` lists what it catches.
 
 ## Privacy
 
-This repository is public. Everything committed under `projects/` (requirements,
-`model.py`, reports) is public too. Photos and reference files in `projects/*/input/`
-are gitignored and stay on your machine, so back them up separately.
+This repository is public. Everything committed under `projects/` (requirements in your
+words, `model.py`, reports, change requests, changelogs and the commit history) is public
+too. Photos and reference files in `projects/*/input/images/` and `input/refs/`, and
+everything in `inbox/` and `output/`, are gitignored and stay on your machine, so back them up
+separately. If some projects must stay private, keep `projects/` in a separate private
+repository (for example as a git submodule) before you commit the first one.
+
+The Claude login lives in a Docker volume on your machine, not in the repository. The web app
+listens inside the container, and VS Code forwards it to `localhost` only.
 
 ## License
 

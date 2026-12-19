@@ -16,8 +16,9 @@ write the same project files. There is no database and no hidden state: what is 
 file did not happen.
 
 Build status: M0–M5 are complete (M4 Claude workflow: D-031 to D-034; M5 VS Code: D-035).
-M6 (web backend, `cad serve`, D-036 to D-040) and **M7 (web frontend, `webapp/frontend`,
-D-041 to D-043) are implemented and wait for the owner's review.** Next: M8 (hardening).
+M6 (web backend, D-036 to D-040), M7 (web frontend, D-041 to D-043) and **M8 (hardening:
+`cad toolchain upgrade`, CI, guard review, smoke test; D-044 to D-046) are implemented and wait
+for the owner's review.** CI: `bash .github/ci.sh` (also what GitHub Actions runs).
 Milestones: `setup/milestones/`.
 
 ## 2. Projects
@@ -109,7 +110,8 @@ list the blockers and propose options. Do not keep going.
   warns when they drift. On a warning, run `/cad-toolchain` before modeling.
 - For build123d API questions, **grep `toolchain/docs/` first** (`build123d-reference`
   skill); search the web only if the offline docs do not answer. Never upgrade or reinstall a
-  package to get an API; never change a pin by hand. Upgrades only on the owner's request.
+  package to get an API; never change a pin by hand. Upgrades only on the owner's request,
+  and only with `cad toolchain upgrade` (rolls back on failure; `/cad-toolchain upgrade`).
 - build123d-mcp (`.mcp.json`) runs from the repo venv; its skills `b123d-modeling`,
   `b123d-edit`, `b123d-repair` are installed.
 
@@ -121,9 +123,12 @@ Hard rules (enforced by `.claude/settings.json` + `.claude/hooks/guard_bash.py`)
 2. **Never push** (`git push`, `gh pr create`, ...). Pushing is done by the owner.
 3. **Never delete or move project folders** (`projects/`, `projects/<slug>`, or folders inside
    a project other than `output/`). Archive with `status: archived`. Files in `output/` may go.
-4. Never write into `.git/`.
+4. Never write into `.git/` (Edit/Write are denied there; the guard blocks Bash writes).
 
 If the guard blocks a harmless command, rephrase it as simpler commands. Do not work around it.
+It also reads the scripts a command runs and blocks what it cannot verify: commands built at
+run time (`$(...)` as a command or target), programs piped into a shell, file operations in
+code without a literal path. Run such steps directly, or write files with Edit/Write.
 
 Soft rules: dependencies only via `pyproject.toml` + `uv.lock` (venv `/opt/venv`) and a
 rebuild, never `pip install`; never modify binary inputs (photos, reference files);
