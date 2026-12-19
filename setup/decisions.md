@@ -673,3 +673,30 @@ Decision:
 Consequences: Upgrading the host VS Code allows newer extension pins; change them in
 devcontainer.json and rebuild. The README screenshot has to come from the owner: Claude cannot
 capture the VS Code window.
+Update (owner review, 2026-12-19):
+- **Preview layout.** Showing every part twice (design + print layout) was more than needed.
+  The preview now shows each part once, as assembled, with two groups the tree can toggle:
+  `refs` (ghosted) and `printer <id>` (bed plate under the parts' lowest point, centred, plus
+  the build volume edges) of the largest printer the parts were assigned to. The print
+  orientation per part is printed in the summary; the `*_print.png` renders show it. The
+  web scene (`tessellate.build_scene`) keeps its design/print groups.
+- **Build button → "Build Model"** (owner's name). `cad build` itself ran fine in the task
+  environment; the button failed when the active file was outside every project (a note in
+  `setup/`, a screenshot): `${fileDirname}` then resolves to no project. The tasks now pass
+  `--active` (`cad build|preview --active <dir>`): outside a project it uses the most recently
+  changed project (`project.last_changed`: model, yaml, requirements, requests, report.json)
+  and prints a note naming it. Without `--active` the CLI stays strict.
+- **Pins and auto-update.** `devcontainer.json` pins only take effect when Dev Containers
+  installs an extension; ones already on disk (Python, Pylance, Ruff, YAML from M1) kept
+  `pinned: false`, and overnight auto-update put Pylance 2026.4.1 (needs VS Code ^1.107) next
+  to 2025.4.1. VS Code 1.98 refuses to load it and keeps 2025.4.1, but `cad doctor` took the
+  highest folder version and failed. Now `installed_vscode_extension` counts only versions whose
+  `engines.vscode` fits the server version, and its fix hint is
+  `code --install-extension <id>@<version> --force`. The existing installs were reinstalled
+  with `@version` (uninstall + install), which sets `pinned: true`. The incompatible Copilot
+  updates on disk are the owner's own extensions and stay untouched.
+- **Rebuild hang.** After "Rebuild Container" the container started at 10:17:53 but the VS
+  Code server only at 10:22:20, after the owner's "Reload Window"; nothing ran in the
+  container in between (no post-create, no server). The stall is on the host side (Dev
+  Containers extension), which is not visible from inside. Next time: Dev Containers: Show
+  Container Log, to find the step it waits on.

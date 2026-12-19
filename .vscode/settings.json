@@ -41,8 +41,8 @@
       "tooltip": "Start the web UI (cad serve)"
     },
     {
-      "label": "$(tools) Build",
-      "task": "CAD: Build",
+      "label": "$(tools) Build Model",
+      "task": "CAD: Build Model",
       "tooltip": "cad build for the project of the active file"
     },
     {

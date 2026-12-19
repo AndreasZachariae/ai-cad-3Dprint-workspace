@@ -184,6 +184,36 @@ def list_projects(root: Path | None = None) -> list[Project]:
     return [Project(p) for p in sorted(root.iterdir()) if (p / "project.yaml").is_file()]
 
 
+def last_changed(project: Project) -> float:
+    """When the project's own files last changed (model, yaml, requirements, requests, build)."""
+    files = [
+        project.model_path,
+        project.yaml_path,
+        project.dir / "requirements.md",
+        project.report_json,
+        *(project.dir / "requests").glob("*.md"),
+    ]
+    return max((f.stat().st_mtime for f in files if f.is_file()), default=0.0)
+
+
+def resolve_active(arg: str | Path) -> tuple[Project, str | None]:
+    """For the VS Code tasks, whose argument is the active editor's folder: its project, or,
+    when that folder is not inside a project (a note, a screenshot, setup/...), the most
+    recently changed project in projects/, with a note that says so (decisions D-035)."""
+    try:
+        return resolve(arg), None
+    except ProjectError:
+        projects = list_projects()
+        if not projects:
+            raise
+        latest = max(projects, key=last_changed)
+        note = (
+            f"the active file is not inside a project ({arg}); "
+            f"using the most recently changed project: {latest.slug}"
+        )
+        return latest, note
+
+
 # --- scaffolding ----------------------------------------------------------------------
 
 

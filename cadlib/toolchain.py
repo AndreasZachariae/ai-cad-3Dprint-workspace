@@ -180,18 +180,51 @@ def devcontainer_extension_pins() -> dict[str, str]:
     return dict(re.findall(r'"([a-z0-9-]+\.[a-z0-9-]+)@(\d+\.\d+\.\d+)"', text))
 
 
+def _version_tuple(text: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", text)[:3])
+
+
+def vscode_server_version() -> tuple[int, ...] | None:
+    """Version of the VS Code server in the container (= the host's VS Code), if known."""
+    versions = []
+    for package in (VSCODE_EXTENSIONS_DIR.parent / "bin").glob("*/package.json"):
+        try:
+            versions.append(_version_tuple(json.loads(package.read_text())["version"]))
+        except (OSError, ValueError, KeyError):
+            continue
+    return max(versions) if versions else None
+
+
+def _runs_on(extension_dir: Path, server: tuple[int, ...] | None) -> bool:
+    """False if the extension's `engines.vscode` needs a newer VS Code than `server`.
+
+    VS Code does not load such a version (it logs "Extension is not compatible") and keeps
+    running the older one, but auto-update can still put it on disk (decisions D-035).
+    """
+    if server is None:
+        return True
+    try:
+        engine = json.loads((extension_dir / "package.json").read_text())["engines"]["vscode"]
+    except (OSError, ValueError, KeyError):
+        return True
+    needed = _version_tuple(engine)
+    return not needed or needed <= server
+
+
 def installed_vscode_extension(ext_id: str) -> str | None | bool:
-    """Installed version, None if missing, False if VS Code is not attached."""
+    """Version VS Code runs (newest installed that fits the server), None if missing,
+    False if VS Code is not attached."""
     if not VSCODE_EXTENSIONS_DIR.is_dir():
         return False
+    server = vscode_server_version()
     versions = []
     for entry in VSCODE_EXTENSIONS_DIR.iterdir():
         match = re.fullmatch(re.escape(ext_id) + r"-(\d+\.\d+\.\d+)(?:-.*)?", entry.name)
-        if match:
+        if match and _runs_on(entry, server):
             versions.append(match.group(1))
     if not versions:
         return None
-    return max(versions, key=lambda v: tuple(int(x) for x in v.split(".")))
+    return max(versions, key=_version_tuple)
 
 
 VSCODE_LOGS_DIR = Path.home() / ".vscode-server" / "data" / "logs"
@@ -626,7 +659,8 @@ def check_extensions(lock: dict) -> list[Check]:
                 _fail(
                     f"VS Code extension {ext} {installed} installed, devcontainer.json pins "
                     f"{version}",
-                    "Dev Containers: Rebuild Container",
+                    f"in a VS Code terminal: code --install-extension {ext}@{version} --force "
+                    "(installs and pins it, so auto-update leaves it alone)",
                 )
             )
         else:

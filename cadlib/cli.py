@@ -32,10 +32,15 @@ def _exit_code(report: dict[str, Any]) -> int:
     return EXIT_OK if report["ok"] else EXIT_CHECKS
 
 
-def _project(arg: str):
-    from cadlib.project import resolve
+def _project(arg: str, active: bool = False):
+    from cadlib.project import resolve, resolve_active
 
-    return resolve(arg)
+    if not active:
+        return resolve(arg)
+    project, note = resolve_active(arg)
+    if note:
+        print(f"note: {note}", file=sys.stderr)
+    return project
 
 
 def _toolchain(args: argparse.Namespace) -> int:
@@ -85,7 +90,7 @@ def cmd_new(args: argparse.Namespace) -> int:
 def cmd_build(args: argparse.Namespace) -> int:
     from cadlib import build, params, report
 
-    project = _project(args.project)
+    project = _project(args.project, args.active)
     overrides = params.parse_cli_overrides(args.param or [])
     result = build.run_worker(
         project,
@@ -171,9 +176,8 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
     overrides = params.parse_cli_overrides(args.param or [])
     try:
-        result = preview(
-            args.project, refs=not args.no_refs, bed=not args.no_bed, overrides=overrides
-        )
+        target = _project(args.project, args.active).dir
+        result = preview(target, refs=not args.no_refs, bed=not args.no_bed, overrides=overrides)
     except PreviewError as exc:
         if args.json:
             _print_json({"error": str(exc)})
@@ -332,12 +336,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"cad (cadlib) {__version__}")
     sub = parser.add_subparsers(dest="command")
 
-    def project_cmd(name: str, help_text: str, timeout: bool = True) -> argparse.ArgumentParser:
+    def project_cmd(
+        name: str, help_text: str, timeout: bool = True, active: bool = False
+    ) -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=help_text)
         p.add_argument("project", help="slug, project folder, or a file inside it")
         p.add_argument("--json", action="store_true", help="machine-readable output")
         if timeout:
             p.add_argument("--timeout", type=float, default=120.0, help="seconds (default 120)")
+        if active:
+            p.add_argument(
+                "--active",
+                action="store_true",
+                help="PROJECT is the active editor's folder (VS Code task): if it is not inside "
+                "a project, use the most recently changed project",
+            )
         return p
 
     new = sub.add_parser("new", help="scaffold projects/<slug>")
@@ -349,7 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
     new.add_argument("--from-inbox", action="store_true", help="move inbox/ files into input/")
     new.add_argument("--json", action="store_true")
 
-    b = project_cmd("build", "run model.py → exports, scene, renders, checks, report")
+    b = project_cmd("build", "run model.py → exports, scene, renders, checks, report", active=True)
     b.add_argument(
         "--param", action="append", metavar="NAME=VALUE", help="override a parameter (repeatable)"
     )
@@ -359,7 +372,9 @@ def build_parser() -> argparse.ArgumentParser:
     r = project_cmd("render", "PNG renders from the existing output/ STEP files")
     r.add_argument("--views", help="comma list of iso,front,top,right,print,assembly (default all)")
     project_cmd("report", "regenerate report.md from output/report.json", timeout=False)
-    pv = project_cmd("preview", "show the project in OCP CAD Viewer (VS Code)", timeout=False)
+    pv = project_cmd(
+        "preview", "show the project in OCP CAD Viewer (VS Code)", timeout=False, active=True
+    )
     pv.add_argument(
         "--param", action="append", metavar="NAME=VALUE", help="override a parameter (repeatable)"
     )

@@ -1,7 +1,9 @@
 // CAD tasks (spec §12). The status bar buttons (Task Buttons, .vscode/settings.json) run
-// them; so do Ctrl+Shift+B (Build) and "Tasks: Run Task".
-// Build and Preview act on the project of the active editor: any file inside
+// them; so do Ctrl+Shift+B (Build Model) and "Tasks: Run Task".
+// Build Model and Preview act on the project of the active editor: any file inside
 // projects/<slug>/ or examples/<name>/ (model.py, project.yaml, report.md, a render, ...).
+// With `--active`, a file outside any project (a note, setup/...) means the most recently
+// changed project; the terminal says which one.
 {
   "version": "2.0.0",
   "tasks": [
@@ -16,11 +18,11 @@
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
     },
     {
-      "label": "CAD: Build",
+      "label": "CAD: Build Model",
       "detail": "cad build for the project of the active file",
       "type": "shell",
       "command": "cad",
-      "args": ["build", "${fileDirname}"],
+      "args": ["build", "--active", "${fileDirname}"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": [],
       "group": { "kind": "build", "isDefault": true },
@@ -31,7 +33,7 @@
       "detail": "cad preview: parts, refs and print bed in OCP CAD Viewer",
       "type": "shell",
       "command": "cad",
-      "args": ["preview", "${fileDirname}"],
+      "args": ["preview", "--active", "${fileDirname}"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": [],
       "presentation": { "reveal": "always", "panel": "shared", "clear": true }

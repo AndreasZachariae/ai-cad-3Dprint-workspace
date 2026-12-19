@@ -106,34 +106,36 @@ After **Reopen in Container**, the status bar has four buttons
 | Button | Runs | Acts on |
 |---|---|---|
 | **Web UI** | `cad serve` | the web app (arrives in M6; until then it says so) |
-| **Build** | `cad build <project>` | the project of the active editor file |
+| **Build Model** | `cad build <project>` | the project of the active editor file |
 | **Preview** | `cad preview <project>` | the project of the active editor file |
 | **Doctor** | `cad doctor` | the toolchain |
 
 "The project of the active file" means any file inside `projects/<slug>/` or
 `examples/<name>/`: `model.py`, `project.yaml`, `report.md`, a render in `output/`, ...
-With no file open (or a file outside a project), Build and Preview stop with a short error.
-**Ctrl+Shift+B** also runs Build, and **Tasks: Run Task** lists all four.
+If the active file is outside every project (a note in `setup/`, a screenshot), Build Model
+and Preview use the most recently changed project and say so in the terminal. With no editor
+open at all, VS Code cannot start them ("Please open an editor").
+**Ctrl+Shift+B** also runs Build Model, and **Tasks: Run Task** lists all four.
 
 **3D preview (OCP CAD Viewer).** Opening a `model.py` opens the viewer by itself. Then
 either press **Preview**, or run the file (**Run Python File**, ▷ at the top right): its
 `if __name__ == "__main__":` block calls `cadlib.preview.show_project(__file__)`. The viewer
-shows two groups, which you can switch on and off in its tree:
+shows each part once, as assembled, plus two groups you can switch off in its tree:
 
-- `design`: the parts as assembled, and the reference geometry from `input/refs/` ghosted;
-- `print`: each part in the print orientation `cad build` chooses, on the bed of its
-  printer, with the build volume and overhangs (red); beside the design.
+- `refs`: the reference geometry from `input/refs/`, ghosted;
+- `printer`: the bed and build volume of the printer `cad build` chooses, under the parts.
 
-The preview runs `model.py` with the parameters from `project.yaml` and writes nothing.
-`cad preview <project> --param width=60 --no-bed --no-refs` works from a terminal too.
+The terminal lists each part's print orientation; `output/renders/<part>_print.png` shows it
+(after Build Model). The preview runs `model.py` with the parameters from `project.yaml` and
+writes nothing. From a terminal: `cad preview <project> --param width=60 --no-bed --no-refs`.
+
+<!-- Screenshot (owner): status bar buttons + the preview, setup/m5-evidence/vscode-preview.png. setup/m5-evidence/vscode.png shows the first M5 layout (part twice). -->
 
 Settings that come with the workspace (`.vscode/settings.json`): the container venv as
 interpreter, Ruff formatting on save (the same Ruff version as the CLI), dark viewer theme
 with a grid on the bed plane (all units are mm). Extension versions are pinned in
 `.devcontainer/devcontainer.json` (they must run on VS Code 1.98), and `cad doctor` checks them,
 including that OCP CAD Viewer matches the `ocp_vscode` library.
-
-<!-- Screenshot of the status bar buttons and the viewer: setup/m5-evidence/vscode.png (owner). -->
 
 ## Safety rules for Claude
 

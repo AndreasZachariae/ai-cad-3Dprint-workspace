@@ -1,12 +1,16 @@
 """Show a project in OCP CAD Viewer (VS Code), spec §12.
 
 `preview()` runs model.py the way `cad build` does but writes nothing to `output/`, and
-sends two groups to the viewer (the same tree as the web scene, `cadlib.tessellate`):
+shows each part once, as assembled (design orientation), plus two groups that can be
+switched on and off in the viewer's tree:
 
-    design            the parts as assembled, plus refs/<file> ghosted (reference geometry)
-    print             each part in the print orientation `cad build` would choose, on the
-                      bed of its printer, with build volume edges and overhangs in red;
-                      placed beside the design along +X
+    <part> ...        the parts, in the build's part colours
+    refs/<file>       reference geometry from input/refs, ghosted
+    printer/bed       the bed plate of the printer `cad build` chooses, under the parts,
+    printer/volume    and its build volume (edges)
+
+The printer comes from the same placement code as the build (`pipeline.print_layout`); the
+print orientation it chooses per part is printed in the summary (the renders show it).
 
 Entry points: `if __name__ == "__main__": show_project(__file__)` in model.py (VS Code "Run
 Python File"), and `cad preview <project>` (status bar button "Preview").
@@ -59,7 +63,7 @@ class Preview:
         lines.append(f"  refs:  {', '.join(self.refs) if self.refs else '–'}")
         for item in self.print:
             printer = item["printer"] or "no printer fits"
-            lines.append(f"  print: {item['part']} {item['orientation']} on {printer}")
+            lines.append(f"  print: {item['part']} on {printer}, lying on {item['orientation']}")
         lines += [f"  warning: {w}" for w in self.warnings]
         return "\n".join(lines)
 
@@ -79,6 +83,57 @@ def _show(groups: list[Any], names: list[str], port: int) -> None:
         show(*groups, names=names, port=port)
 
 
+def _printer_group(parts: dict[str, Any], layout: dict[str, Any]):
+    """Bed plate (top at the parts' lowest point) and build volume of the largest printer
+    the parts were assigned to, centred under the parts; None if no printer fits."""
+    from build123d import Box, Compound, Pos
+
+    from cadlib import tessellate
+
+    volumes = [(pl.printer_volume, pl.choice.printer) for pl in layout.values()]
+    volumes = [(v, pid) for v, pid in volumes if v]
+    if not volumes:
+        return None
+    (w, d, h), printer = max(volumes, key=lambda item: item[0][0] * item[0][1] * item[0][2])
+    box = Compound(list(parts.values())).bounding_box()
+    x, y, z = box.center().X, box.center().Y, box.min.Z
+    bed = Box(w, d, 1.0).moved(Pos(x, y, z - 0.5))
+    edges = Box(w, d, h).moved(Pos(x, y, z + h / 2)).edges()
+    return Compound(
+        label=f"printer {printer}",
+        children=[
+            tessellate.labeled(bed, "bed", tessellate.BED_COLOR, 0.35),
+            tessellate.labeled(Compound(edges), "volume", tessellate.VOLUME_COLOR),
+        ],
+    )
+
+
+def _scene(
+    parts: dict[str, Any], refs: dict[str, Any], layout: dict[str, Any]
+) -> tuple[list[Any], list[str]]:
+    """Top-level objects for the viewer tree and their names."""
+    from build123d import Compound
+
+    from cadlib import tessellate
+
+    groups = [
+        tessellate.labeled(shape, name, tessellate.part_color(i))
+        for i, (name, shape) in enumerate(parts.items())
+    ]
+    names = list(parts)
+    if refs:
+        ghosts = [
+            tessellate.labeled(s, n, "#9aa0a6", tessellate.REF_ALPHA) for n, s in refs.items()
+        ]
+        groups.append(Compound(label="refs", children=ghosts))
+        names.append("refs")
+    printer = _printer_group(parts, layout)
+    if printer is not None:
+        groups.append(printer)
+        names.append("printer")
+    return groups, names
+
+
 def _stage_message(exc) -> str:
     from cadlib.report import error_block
 
@@ -93,7 +148,7 @@ def preview(
     overrides: dict[str, Any] | None = None,
 ) -> Preview:
     """Build `target` (slug, project folder or a file in it) and show it. Raises PreviewError."""
-    from cadlib import pipeline, tessellate
+    from cadlib import pipeline
     from cadlib.project import ProjectError, resolve
 
     try:
@@ -124,23 +179,8 @@ def preview(
     ref_shapes, ref_warnings = pipeline.load_refs(project) if refs else ({}, [])
     warnings += ref_warnings
 
-    from build123d import Compound
-
-    shown = Compound([*parts.values(), *ref_shapes.values()])
-    print_x0 = shown.bounding_box().max.X + tessellate.GAP_MM
-    design, printing = tessellate.scene_groups(
-        parts,
-        {name: pl.placed for name, pl in layout.items()},
-        {name: pl.overhang.face_ids for name, pl in layout.items()},
-        {name: pl.printer_volume for name, pl in layout.items()},
-        ref_shapes,
-        print_x0=print_x0,
-    )
-
-    if layout:
-        _show([design, printing], ["design", "print"], port)
-    else:
-        _show([design], ["design"], port)
+    groups, names = _scene(parts, ref_shapes, layout)
+    _show(groups, names, port)
 
     return Preview(
         slug=project.slug,

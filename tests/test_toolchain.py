@@ -226,3 +226,19 @@ def test_check_extensions_matches_ocp_and_editor_pins(
         "FAIL"
     )
     assert not any("b.unpinned" in m for m in checks)
+
+
+def test_installed_extension_ignores_versions_the_server_cannot_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Auto-update can put a version needing a newer VS Code on disk; VS Code keeps the old one."""
+    server = tmp_path / ".vscode-server"
+    (server / "bin" / "abc").mkdir(parents=True)
+    (server / "bin" / "abc" / "package.json").write_text('{"version": "1.98.2"}')
+    for version, engine in (("2025.4.1", "^1.98.0"), ("2026.4.1", "^1.107.0")):
+        ext = server / "extensions" / f"ms-python.vscode-pylance-{version}"
+        ext.mkdir(parents=True)
+        (ext / "package.json").write_text(json.dumps({"engines": {"vscode": engine}}))
+    monkeypatch.setattr(toolchain, "VSCODE_EXTENSIONS_DIR", server / "extensions")
+    assert toolchain.vscode_server_version() == (1, 98, 2)
+    assert toolchain.installed_vscode_extension("ms-python.vscode-pylance") == "2025.4.1"

@@ -38,54 +38,11 @@ def _color(hex_color: str, alpha: float = 1.0):
     return Color(hex_color, alpha)
 
 
-def _labeled(shape, label: str, color: str, alpha: float = 1.0):
+def labeled(shape, label: str, color: str, alpha: float = 1.0):
     shape = copy.copy(shape)
     shape.label = label
     shape.color = _color(color, alpha)
     return shape
-
-
-def scene_groups(
-    parts: dict[str, Any],
-    placed: dict[str, Any],
-    overhang_faces: dict[str, list[int]],
-    printer_volumes: dict[str, tuple[float, float, float] | None],
-    refs: dict[str, Any],
-    print_x0: float = 0.0,
-):
-    """The `design` and `print` compounds (labels and colors set), see the module doc.
-
-    Shared by the web scene and the OCP CAD Viewer preview (`cadlib.preview`), which shows
-    both groups at once and therefore starts the print group at `print_x0`.
-    """
-    from build123d import Box, Compound, Pos
-
-    design_children = [_labeled(s, n, part_color(i)) for i, (n, s) in enumerate(parts.items())]
-    if refs:
-        ghosts = [_labeled(s, n, "#9aa0a6", REF_ALPHA) for n, s in refs.items()]
-        design_children.append(Compound(label="refs", children=ghosts))
-    design = Compound(label="design", children=design_children)
-
-    print_children = []
-    x = print_x0
-    for i, (name, shape) in enumerate(placed.items()):
-        volume = printer_volumes.get(name)
-        width = volume[0] if volume else shape.bounding_box().size.X
-        offset = Pos(x + width / 2, 0, 0)
-        group = [_labeled(shape.moved(offset), name, part_color(i))]
-        faces = [shape.faces()[k] for k in overhang_faces.get(name, [])]
-        if faces:
-            group.append(_labeled(Compound(faces).moved(offset), "overhangs", OVERHANG_COLOR))
-        if volume:
-            w, d, h = volume
-            bed = Box(w, d, 1.0).moved(offset * Pos(0, 0, -0.5))
-            group.append(_labeled(bed, "bed", BED_COLOR, 0.35))
-            edges = Box(w, d, h).moved(offset * Pos(0, 0, h / 2)).edges()
-            group.append(_labeled(Compound(edges), "volume", VOLUME_COLOR))
-        print_children.append(Compound(label=name, children=group))
-        x += width + GAP_MM
-    printing = Compound(label="print", children=print_children)
-    return design, printing
 
 
 def build_scene(
@@ -96,9 +53,35 @@ def build_scene(
     refs: dict[str, Any],
 ) -> dict[str, Any]:
     """Scene dict (protocol 3). `placed` holds the parts in print orientation."""
+    from build123d import Box, Compound, Pos
     from ocp_tessellate.convert import export_three_cad_viewer_js
 
-    design, printing = scene_groups(parts, placed, overhang_faces, printer_volumes, refs)
+    design_children = [labeled(s, n, part_color(i)) for i, (n, s) in enumerate(parts.items())]
+    if refs:
+        ghosts = [labeled(s, n, "#9aa0a6", REF_ALPHA) for n, s in refs.items()]
+        design_children.append(Compound(label="refs", children=ghosts))
+    design = Compound(label="design", children=design_children)
+
+    print_children = []
+    x = 0.0
+    for i, (name, shape) in enumerate(placed.items()):
+        volume = printer_volumes.get(name)
+        width = volume[0] if volume else shape.bounding_box().size.X
+        offset = Pos(x + width / 2, 0, 0)
+        group = [labeled(shape.moved(offset), name, part_color(i))]
+        faces = [shape.faces()[k] for k in overhang_faces.get(name, [])]
+        if faces:
+            group.append(labeled(Compound(faces).moved(offset), "overhangs", OVERHANG_COLOR))
+        if volume:
+            w, d, h = volume
+            bed = Box(w, d, 1.0).moved(offset * Pos(0, 0, -0.5))
+            group.append(labeled(bed, "bed", BED_COLOR, 0.35))
+            edges = Box(w, d, h).moved(offset * Pos(0, 0, h / 2)).edges()
+            group.append(labeled(Compound(edges), "volume", VOLUME_COLOR))
+        print_children.append(Compound(label=name, children=group))
+        x += width + GAP_MM
+    printing = Compound(label="print", children=print_children)
+
     text = export_three_cad_viewer_js(None, design, printing, names=["design", "print"])
     return json.loads(text)
 
