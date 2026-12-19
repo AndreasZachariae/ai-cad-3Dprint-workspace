@@ -205,8 +205,9 @@ clicks on two faces, reported 30.000 mm (exact). It uses the built-in mesh backe
 Notes for M7: activate tools through the toolbar (`viewer.activateTool()` alone only sets state);
 do not import `three` separately from three-cad-viewer (it warns about two Three.js instances).
 Headless Chromium needs `libatk1.0-0 libatk-bridge2.0-0 libdbus-1-3 libxcomposite1 libxdamage1
-libasound2 libatspi2.0-0`, which are not in the image; add them to the Dockerfile if the optional
-Playwright smoke test (M8) is built. The OCP standalone viewer moved to a separate `ocp_viewer`
+libasound2 libatspi2.0-0`; since M7 the Dockerfile installs these and the other libraries the
+browser links against (the browser itself is not in the image; the optional Playwright smoke
+test is M8). The OCP standalone viewer moved to a separate `ocp_viewer`
 package; it is not used, so port 3939 is not forwarded.
 Consequences: Extra viewer objects (bed, references, overhangs) are plain parts with colour and
 alpha. three-cad-viewer stays at the extension's version so both viewers behave the same.

@@ -17,12 +17,16 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Headless OCP/VTK rendering (Mesa software GL, EGL, OSMesa, Xvfb), fonts,
 # git tooling, jq, tzdata (TZ is set in devcontainer.json). The
 # iptables/ipset/dnsutils/aggregate packages are only needed by the optional,
-# disabled firewall (.devcontainer/fetch-firewall.sh).
+# disabled firewall (.devcontainer/fetch-firewall.sh). The libnss3 ... libglib2.0-0
+# line is what headless Chromium links against (Playwright browser tests of the web
+# UI, M7); the browser itself is not part of the image.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libgl1 libgl1-mesa-dri libegl1 libglu1-mesa libosmesa6 \
         libx11-6 libxext6 libxrender1 libxi6 libxcursor1 libxft2 libxinerama1 libxkbcommon0 \
         libfontconfig1 libfreetype6 fonts-dejavu-core \
+        libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 libdbus-1-3 \
+        libdrm2 libgbm1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libasound2 libglib2.0-0 \
         xvfb xauth \
         git git-lfs jq tzdata \
         iptables ipset iproute2 dnsutils aggregate \
