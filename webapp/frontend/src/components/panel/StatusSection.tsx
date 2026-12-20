@@ -4,7 +4,7 @@ import { Bot, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleX, Copy
 import { useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import type { ReportCheck } from "@/lib/types";
-import { cn, copyText, fmtNum, fmtTime } from "@/lib/utils";
+import { buildErrorText, cn, copyText, fmtNum, fmtTime } from "@/lib/utils";
 import { useStore } from "@/store";
 import { CheckCounts } from "../status";
 import { Button } from "../ui/button";
@@ -57,7 +57,7 @@ export function StatusSection() {
         {summary.build === "never" && <span className="text-muted-foreground">not built yet</span>}
       </div>
       {report?.build.error && (
-        <pre className="mt-1 max-h-32 overflow-auto rounded bg-bad/10 p-1.5 text-[11px] whitespace-pre-wrap text-bad">{report.build.error}</pre>
+        <pre className="mt-1 max-h-40 overflow-auto rounded bg-bad/10 p-1.5 text-[11px] whitespace-pre-wrap text-bad select-text" data-testid="build-error">{buildErrorText(report.build.error)}</pre>
       )}
       {!showChecks && notPassed.length > 0 && (
         <ul className="mt-1 flex flex-col gap-0.5">

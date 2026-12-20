@@ -1,4 +1,5 @@
-// Smoke test (spec §15): open a project, the viewer renders, add a requirement.
+// Smoke test (spec §15): open a project, the viewer renders, add a requirement, a failed
+// build is shown without breaking the page.
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -28,6 +29,20 @@ test("open a project, the viewer renders, add a requirement", async ({ page }) =
   const requests = fs.readdirSync(path.join(project, "requests")).filter((f) => f.endsWith(".md"));
   expect(requests).toHaveLength(1);
   expect(fs.readFileSync(path.join(project, "requests", requests[0]), "utf8")).toMatch(/^status: "?pending"?$/m);
+
+  // A failed build shows its error and keeps the page alive. report.json stores the error as
+  // an object; rendering it as text once blanked the whole page (React error #31, D-050).
+  const model = path.join(project, "model.py");
+  const good = fs.readFileSync(model, "utf8");
+  fs.writeFileSync(model, good + "\ndef broken(:\n");
+  try {
+    await page.getByRole("button", { name: "Rebuild" }).first().click();
+    await expect(page.getByTestId("build-error")).toContainText("SyntaxError", { timeout: 30_000 });
+    await expect(page.getByTestId("ui-error")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Projects" })).toBeVisible();
+  } finally {
+    fs.writeFileSync(model, good);
+  }
 
   expect(errors).toEqual([]);
 });

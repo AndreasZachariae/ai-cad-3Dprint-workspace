@@ -13,8 +13,10 @@ import {
 } from "react";
 import { api } from "@/lib/api";
 import { useEvent } from "@/lib/events";
+import { buildErrorLine } from "@/lib/utils";
 import type {
   AppConfig,
+  BuildError,
   BuildProgressEvent,
   ClaudeInfo,
   ProjectChangedEvent,
@@ -29,7 +31,7 @@ export interface BuildState {
   running: boolean;
   stages: string[];
   status?: string;
-  error?: string | null;
+  error?: BuildError | string | null;
 }
 
 export interface RunState {
@@ -224,7 +226,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (ev.phase === "finished") {
         reloadDetail();
         setSceneVersion((v) => v + 1);
-        if (ev.status === "failed") notify(`Build failed: ${ev.error ?? "see report"}`, "error");
+        if (ev.status === "failed") notify(`Build failed: ${buildErrorLine(ev.error) || "see report"}`, "error");
       }
     }
   });

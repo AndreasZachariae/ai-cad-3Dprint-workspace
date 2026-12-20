@@ -71,6 +71,7 @@ one line per round what you saw and what you change next.
 Before the final build, set the declared `status`/`evidence` in `project.yaml` for
 requirements without a check (e.g. `met` + "rounded edges r=1 on all outside edges, see
 model.py `edge_round`"), so the final report is complete.
+Then run `ruff format projects/<slug>/model.py` and `ruff check --fix projects/<slug>/model.py` (CI fails on unformatted code; the final build must come after this, or `cad changelog` sees a stale report).
 
 ## 5. Finish the iteration
 

@@ -34,5 +34,7 @@ fi
 
 mkdir -p inbox projects
 
-# Report toolchain state, but do not fail container creation because of it.
-cad doctor || echo "post-create: 'cad doctor' reported problems (see above)."
+# Report toolchain state, but do not fail container creation because of it. Without the
+# VS Code extensions: VS Code installs them after this script (and CI has none); the
+# SessionStart hook checks them once Claude starts.
+cad doctor --no-vscode || echo "post-create: 'cad doctor' reported problems (see above)."

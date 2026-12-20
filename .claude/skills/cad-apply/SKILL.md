@@ -60,7 +60,7 @@ Edit `model.py` (params first: prefer changing or adding a `Param` over new lite
 the loop from CLAUDE.md section 3, at most 5 rounds. **Read the renders every round** and
 compare them with the request and the photos. Also re-check requirements the change could
 break (fits, loads, printer size). Before the final build, update declared `status` /
-`evidence` of unchecked requirements.
+`evidence` of unchecked requirements. Then run `ruff format projects/<slug>/model.py` and `ruff check --fix projects/<slug>/model.py` (CI fails on unformatted code; the final build must come after this, or `cad changelog` sees a stale report).
 
 ## 5. Finish the iteration
 

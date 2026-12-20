@@ -1,8 +1,8 @@
-# build123d-mcp 0.3.92 — vendored docs
+# build123d-mcp 0.3.93 — vendored docs
 
 - Source: https://github.com/pzfreo/build123d-mcp
-- Tag: `v0.3.92`
-- Commit: `80b4481cb144af5ac22d6255a61e5af411474ed7`
+- Tag: `v0.3.93`
+- Commit: `12b9fad3ed1ee9ea406247d46d2de81826391be1`
 - Files: text only (.rst, .md, .py, .txt, LICENSE); images are left out.
 - Included paths: `README.md`, `llms.md`, `LICENSE`, `CHANGELOG.md`, `default_prompt.md`, `docs/live-viewer.md`, `src/build123d_mcp/skills/*`
 

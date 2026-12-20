@@ -18,7 +18,7 @@ happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-ev
 | D-008 | Known conflict for M1: build123d-mcp vs. build123d 0.14 | M0 | resolved by D-011 |
 | D-009 | Owner confirmations after the M0 scaffold | M0 |  |
 | D-010 | M0 completion fixes in the container | M0 |  |
-| D-011 | Toolchain version pins | M1 | upgrade path: D-044 |
+| D-011 | Toolchain version pins | M1 | upgrade path: D-044; build123d-mcp 0.3.93: D-051 |
 | D-012 | build123d-mcp from the repo venv | M1 |  |
 | D-013 | Off-screen PNG renderer: pyvista on VTK EGL | M1 |  |
 | D-014 | Web viewer data path: ocp_tessellate → three-cad-viewer 5.2.2 | M1 | Playwright smoke test: D-046 |
@@ -57,6 +57,8 @@ happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-ev
 | D-047 | Viewer grid through the origin; print view origin at the bed corner | M8 |  |
 | D-048 | Cache only the VS Code extensions across rebuilds | M8 |  |
 | D-049 | Drawing libraries in the locked toolchain; copyable run log | M8 |  |
+| D-050 | Failed builds blanked the web UI; error boundaries | M8 |  |
+| D-051 | Upgrade build123d-mcp 0.3.92 → 0.3.93 | M8 |  |
 
 ## D-001 Interview decisions (2026-12-18)
 Context: Requirements interview with the owner before implementation.
@@ -1149,3 +1151,38 @@ Decision:
 Consequences: Refused calls cost a turn but do not fail a run. Widening the allow list in
 `.claude/settings.json` would avoid them; it is left as is, because every entry there also
 applies to interactive sessions.
+
+## D-050 Failed builds blanked the web UI; error boundaries (2026-12-20)
+Context: Owner report: after a "New project" run with Claude, the web UI went completely white
+and stayed white. Replaying the real run (a stand-in `claude` on `PATH` that replays its
+`stream.jsonl` and files) found it: round 1 of that run wrote an invalid `project.yaml`, so the
+build failed. A failed build stores `report.json` → `build.error` as an object (`stage`,
+`type`, `message`, `file`, `line`, `excerpt`, `traceback`; `cadlib.pipeline`), but the
+frontend typed it as a string and rendered it as a React child (React error #31). With no
+error boundary, React unmounted the whole app. Every failed build did this (a model.py error
+too), and reopening the project crashed again as long as that report stayed. The same object
+made the build toast read "Build failed: [object Object]".
+Decision:
+- `BuildError` type; `buildErrorLine()` (toast) and `buildErrorText()` (status panel: message,
+  file:line, excerpt, traceback; selectable) in `lib/utils.ts`.
+- An `ErrorBoundary` around each pane (project list, project panel, viewer), reset on a
+  project switch: a render error now shows the message with **Copy error** and **Try again**
+  in that pane, and the rest of the page keeps working.
+- The Playwright smoke test now breaks `model.py`, presses Rebuild, and expects the error in
+  the status panel with no page error.
+Consequences: The replay was run with the fixed build: the failed build shows its YAML
+error, the page stays up. The bug was in M7 (D-041); the tests had only checked failed
+builds through the API, not in the browser.
+
+## D-051 Upgrade build123d-mcp 0.3.92 → 0.3.93 (2026-12-20)
+Context: `cad toolchain outdated` showed 0.3.93; the owner ran the dry run (passed in 77 s) and
+asked for the upgrade.
+Decision: `cad toolchain upgrade build123d-mcp==0.3.93`: uv lock, uv sync, skills and docs
+refreshed, golden regression 4 passed, lock rewritten, doctor green; 81 s, exit 0. Upstream
+changes: support for build123d 0.15 (`nanocct` bindings; the published requirement stays
+`build123d<0.14` until bd_warehouse allows newer), `render_view` of imported STL fixed,
+sandbox import fix. The vendored `b123d-modeling` and `b123d-repair` skills gained a note on
+`nanocct` for build123d 0.15+ (not relevant at the locked 0.13.0). Offline docs:
+`toolchain/docs/build123d-mcp-0.3.93/`.
+Consequences: Running sessions keep the old MCP server process until Claude Code restarts.
+build123d 0.15 itself stays blocked by bd_warehouse 0.4.0 (`build123d<0.14`).

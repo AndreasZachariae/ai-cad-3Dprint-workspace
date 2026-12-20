@@ -76,7 +76,8 @@ review → `cad-review`; versions / doctor warnings → `cad-toolchain`. One **i
 5. **Done** when the build succeeds, no check has error severity, every requirement is `met`
    (or `unverifiable` with a written reason in `evidence`), and every warning is fixed or
    explained. Stop at round 5 otherwise and keep the best state.
-6. **Finish**: the last build must be a full `cad build <slug>` (no `--param`, no
+6. **Finish**: `ruff format` and `ruff check --fix` on `projects/<slug>/model.py` (CI fails on
+   unformatted code), then the last build must be a full `cad build <slug>` (no `--param`, no
    `--no-drawing`) of the final files. Then mark handled requests done
    (`cad request done <slug> <file> --result "..."`), then
    `cad changelog <slug> --summary "..." --rounds N [--note ...] [--wip]`. It refuses a stale or

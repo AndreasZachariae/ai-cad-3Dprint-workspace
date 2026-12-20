@@ -1,5 +1,6 @@
 // Three resizable panes (spec §13.2): project browser ~15 %, project panel ~30 %, viewer.
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ProjectBrowser } from "@/components/ProjectBrowser";
 import { ProjectPanel } from "@/components/panel/ProjectPanel";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -26,18 +27,25 @@ function Toasts() {
 
 function Layout() {
   const layout = useDefaultLayout({ id: "cad-main", storage: localStorage });
+  const { slug } = useStore();
   return (
     <Group orientation="horizontal" className="h-full" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged}>
       <Panel id="browser" defaultSize="15%" minSize="140px" maxSize="35%">
-        <ProjectBrowser />
+        <ErrorBoundary name="project list">
+          <ProjectBrowser />
+        </ErrorBoundary>
       </Panel>
       <Handle />
       <Panel id="panel" defaultSize="30%" minSize="280px" maxSize="60%">
-        <ProjectPanel />
+        <ErrorBoundary name="project panel" resetKey={slug}>
+          <ProjectPanel />
+        </ErrorBoundary>
       </Panel>
       <Handle />
       <Panel id="viewer" minSize="320px">
-        <ViewerPane />
+        <ErrorBoundary name="viewer" resetKey={slug}>
+          <ViewerPane />
+        </ErrorBoundary>
       </Panel>
     </Group>
   );

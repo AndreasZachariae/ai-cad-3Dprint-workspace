@@ -146,11 +146,22 @@ export interface StrengthCase {
   [key: string]: unknown;
 }
 
+/** report.json → build.error when a build fails (cadlib.pipeline): an object, not a string. */
+export interface BuildError {
+  stage: string;
+  type: string;
+  message: string;
+  file?: string | null;
+  line?: number | null;
+  excerpt?: string;
+  traceback?: string;
+}
+
 export interface Report {
   generated_at: string;
   mode: string;
   ok: boolean;
-  build: { status: string; error: string | null; warnings: string[]; duration_s: number };
+  build: { status: string; error: BuildError | string | null; warnings: string[]; duration_s: number };
   parts: ReportPart[];
   assembly: { bbox: BBox; volume_mm3: number; mass_g: number } | null;
   checks: ReportCheck[];
@@ -182,7 +193,7 @@ export interface BuildJob {
   status: "running" | "ok" | "errors" | "failed" | string;
   stages: { stage: string; seconds: number }[];
   summary: Record<string, unknown> | null;
-  error: string | null;
+  error: BuildError | string | null;
 }
 
 export interface RunEvent {
@@ -306,7 +317,7 @@ export interface BuildProgressEvent {
   seconds?: number;
   status?: string;
   summary?: Record<string, unknown> | null;
-  error?: string | null;
+  error?: BuildError | string | null;
 }
 
 export interface RunLogEvent {

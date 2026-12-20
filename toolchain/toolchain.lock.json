@@ -5,7 +5,7 @@
     "bd-warehouse": "0.4.0",
     "build123d": "0.13.0",
     "build123d-drafting-helpers": "0.15.5",
-    "build123d-mcp": "0.3.92",
+    "build123d-mcp": "0.3.93",
     "ocp-tessellate": "3.7.0",
     "ocp-viewer-core": "1.3.0",
     "ocp-vscode": "4.4.0",
@@ -24,7 +24,7 @@
   },
   "mcp": {
     "server": "build123d-mcp",
-    "version": "0.3.92",
+    "version": "0.3.93",
     "build123d": "0.13.0"
   },
   "renderer": {
@@ -34,10 +34,10 @@
   },
   "vendored": {
     ".claude/skills/b123d-edit/SKILL.md": "24fda90a35eff74d2c91135e29973f8f35c00abd827f69bf5b0173060f2e9b58",
-    ".claude/skills/b123d-modeling/SKILL.md": "73785b116ffea536c891a846b9d782b54f1f16cfe37622e9340d802d64d788fc",
-    ".claude/skills/b123d-repair/SKILL.md": "0b576b8a7e848680aa74e55a877390786a8cfa1fdaa71d243d0061d7a1b87b88",
+    ".claude/skills/b123d-modeling/SKILL.md": "06078681e9e45982d38324c676c0b1bfd18920d1a085b770eee5c5c93ea17f8c",
+    ".claude/skills/b123d-repair/SKILL.md": "69162dbe5ce341f58aece5c1ba4dadca917facc6a29ddb43876ddb11afe707db",
     "toolchain/third_party/build123d-mcp/LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
-    "toolchain/third_party/build123d-mcp/PROVENANCE.md": "edfa84730e98ee4d4524f2c634d748cafa66e73c0886d0135bbccf22824b2be2",
+    "toolchain/third_party/build123d-mcp/PROVENANCE.md": "58829b3312dd1d5aefdd75539ec9c620e6059f4dd4ab448d8b4cb98461b1d9a2",
     "toolchain/third_party/text-to-cad/LICENSE": "c11168234f932c4a39bb640571079e73b178b4459682a5507e5944ad723058b3",
     "toolchain/third_party/text-to-cad/PROVENANCE.md": "b41134c42e3bf5d83c97cd32e1a3306538fd975c5c1715bcc0dea0b78b800217",
     "toolchain/third_party/text-to-cad/references/build123d-modeling.md": "7058e730cc675424ada6fa0671f438f3b650cd2343e4282440e88fead7f57f29",
@@ -63,14 +63,14 @@
       "files": 26,
       "sha256": "ece66e872249faab13edc18d1b4b1084dc3b674792dc740232331aed1c7e8f86"
     },
-    "build123d-mcp-0.3.92": {
+    "build123d-mcp-0.3.93": {
       "component": "build123d-mcp",
-      "version": "0.3.92",
+      "version": "0.3.93",
       "source": "https://github.com/pzfreo/build123d-mcp",
-      "ref": "v0.3.92",
-      "commit": "80b4481cb144af5ac22d6255a61e5af411474ed7",
+      "ref": "v0.3.93",
+      "commit": "12b9fad3ed1ee9ea406247d46d2de81826391be1",
       "files": 11,
-      "sha256": "d03e2afe0345781e53f4635ca4fe7ec552f8f0fba21c44c945f080efcfee04e5"
+      "sha256": "866af6711a17281b4b5607eaf41130e038582f9a29a3abe46a8ce4e0fef8280e"
     },
     "ocp_vscode-4.4.0": {
       "component": "ocp_vscode",
@@ -99,7 +99,7 @@
   },
   "golden_regression": {
     "date": "2026-12-20",
-    "result": "4 passed in 19.05s",
+    "result": "4 passed in 21.29s",
     "examples": [
       "adapter-from-step",
       "box-with-lid",
