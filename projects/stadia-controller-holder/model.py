@@ -301,6 +301,9 @@ def analysis(p: Params, parts: dict[str, Part]) -> list:
 
 
 def critical_dims(p: Params, parts: dict[str, Part]) -> list:
+    """Screw pattern, width and plate; `param` names the parameter that sets each line
+    (drawing labels and the web viewer, D-052). Tongue, seat and lip are tilted by
+    display_angle, so they have no X/Y/Z dimension."""
     holder = parts["holder"]
     g = _geometry(p)
     t = p.plate_thickness
@@ -308,7 +311,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
     z_lo, z_hi = g["screw_z"]
     xl, zl = g["lip_in"]
     return [
-        *dwg.holes("holder", holder),
+        *dwg.holes("holder", holder, param="screw"),
         dwg.Linear(
             "holder",
             (t, 0, z_lo),
@@ -317,6 +320,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="right",
             name="screw_spacing",
             requirement="R1",
+            param="screw_spacing",
         ),
         dwg.Linear(
             "holder",
@@ -334,15 +338,26 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="top",
             name="width",
             requirement="R6",
+            param="grip_gap",
         ),
         dwg.Linear(
             "holder",
             (0, -w / 2, g["plate_top"]),
             (t, -w / 2, g["plate_top"]),
             axis="X",
-            view="front",
+            view="top",
             name="plate_thickness",
             requirement="R10",
+            param="plate_thickness",
+        ),
+        dwg.Linear(
+            "holder",
+            (t, 0, z_hi),
+            (t, 0, g["plate_top"]),
+            axis="Z",
+            view="right",
+            name="screw_top_margin",
+            param="screw_top_margin",
         ),
     ]
 

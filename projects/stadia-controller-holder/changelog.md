@@ -2,6 +2,15 @@
 
 One entry per iteration (newest first).
 
+## iter 2 — 2026-12-21 — Parameter names on the drawing and in the 3D viewer
+
+2 rounds · checks 11 ✔ 1 ⚠ 0 ✖ · requirements 9 met, 0 violated, 1 unverifiable, 6 proposed.
+Requests: `requests/2026-12-21T0014-add-parameter-names-to-the-critical.md` (done)
+
+- critical_dims() gives param= to the screw holes, screw_spacing, width (grip_gap) and plate_thickness; new dimension screw_top_margin
+- plate_thickness moved to the top view so the overall X dimension keeps its place on the front view
+- Tongue, seat and lip are tilted by display_angle: no X/Y/Z dimension can name them; geometry unchanged
+
 ## iter 1 — 2026-12-20 — first model: wall plate with an angled tongue and lip, controller shown at 30°
 
 4 rounds · checks 11 ✔ 1 ⚠ 0 ✖ · requirements 9 met, 0 violated, 1 unverifiable, 6 proposed.
