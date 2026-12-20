@@ -26,29 +26,53 @@ from cadlib.params import Param, params_dataclass
 class Params:
     # --- the controller (measure yours; defaults are estimates for a Stadia controller) ---
     grip_gap: float = Param(
-        30.0, min=15.0, max=60.0, step=0.5, unit="mm",
+        30.0,
+        min=15.0,
+        max=60.0,
+        step=0.5,
+        unit="mm",
         doc="Controller: free gap between the two grips where they meet the centre body",
     )
     crotch_thickness: float = Param(
-        32.0, min=15.0, max=60.0, step=0.5, unit="mm",
+        32.0,
+        min=15.0,
+        max=60.0,
+        step=0.5,
+        unit="mm",
         doc="Controller: thickness (front to back) of the centre body at its bottom edge",
     )
     top_to_crotch: float = Param(
-        60.0, min=30.0, max=100.0, step=1.0, unit="mm",
+        60.0,
+        min=30.0,
+        max=100.0,
+        step=1.0,
+        unit="mm",
         doc="Controller: from its top back edge down its back to the bottom edge between the grips",
     )
     # --- display ---
     display_angle: float = Param(
-        30.0, min=15.0, max=45.0, step=1.0, unit="deg",
+        30.0,
+        min=15.0,
+        max=45.0,
+        step=1.0,
+        unit="deg",
         doc="Controller back tilted from vertical (top towards the wall)",
     )
     # --- holder ---
     grip_clearance: float = Param(
-        2.0, min=0.5, max=6.0, step=0.5, unit="mm",
+        2.0,
+        min=0.5,
+        max=6.0,
+        step=0.5,
+        unit="mm",
         doc="Gap per side between the tongue and each grip",
     )
     seat_clearance: float = Param(
-        2.0, min=0.5, max=6.0, step=0.5, unit="mm",
+        2.0,
+        min=0.5,
+        max=6.0,
+        step=0.5,
+        unit="mm",
         doc="Extra seat depth beyond the controller's thickness",
     )
     tongue_thickness: float = Param(
@@ -62,12 +86,20 @@ class Params:
         6.0, min=4.0, max=12.0, step=0.5, unit="mm", doc="Wall plate thickness (X)"
     )
     plate_above_contact: float = Param(
-        12.0, min=3.0, max=30.0, step=1.0, unit="mm",
+        12.0,
+        min=3.0,
+        max=30.0,
+        step=1.0,
+        unit="mm",
         doc="Plate height above the controller's top contact line",
     )
     screw: str = Param("M4", choices=["M3", "M4", "M5"], doc="Wall screws (4 mm wood screws → M4)")
     screw_spacing: float = Param(
-        18.0, min=10.0, max=40.0, step=1.0, unit="mm",
+        18.0,
+        min=10.0,
+        max=40.0,
+        step=1.0,
+        unit="mm",
         doc="Vertical distance between the two screws (on the centre line)",
     )
     screw_top_margin: float = Param(
@@ -156,7 +188,9 @@ def build(p: Params) -> dict[str, Part]:
 
     for z in g["screw_z"]:
         holder -= (
-            Pos(t, 0, z) * Rot(0, 90, 0) * hardware.clearance_hole(p.screw, depth=t, head="countersunk")
+            Pos(t, 0, z)
+            * Rot(0, 90, 0)
+            * hardware.clearance_hole(p.screw, depth=t, head="countersunk")
         )
     return {"holder": holder}
 
@@ -180,7 +214,12 @@ def measures(p: Params, parts: dict[str, Part]) -> dict[str, float]:
             nrm = face.normal_at(face.center())
         except Exception:  # noqa: BLE001 - non-planar faces without a usable normal
             continue
-        if nrm.Z < -1e-6 and nrm.X < -1e-6 and abs(nrm.Y) < 1e-6 and face.center().X > g["corner"][0]:
+        if (
+            nrm.Z < -1e-6
+            and nrm.X < -1e-6
+            and abs(nrm.Y) < 1e-6
+            and face.center().X > g["corner"][0]
+        ):
             if lip_face is None or face.area > lip_face.area:
                 lip_face = face
     nrm = lip_face.normal_at(lip_face.center())
@@ -271,19 +310,39 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
     return [
         *dwg.holes("holder", holder),
         dwg.Linear(
-            "holder", (t, 0, z_lo), (t, 0, z_hi), axis="Z", view="right",
-            name="screw_spacing", requirement="R1",
+            "holder",
+            (t, 0, z_lo),
+            (t, 0, z_hi),
+            axis="Z",
+            view="right",
+            name="screw_spacing",
+            requirement="R1",
         ),
         dwg.Linear(
-            "holder", (t, 0, 0), (t, 0, z_lo), axis="Z", view="right", name="screw_height",
+            "holder",
+            (t, 0, 0),
+            (t, 0, z_lo),
+            axis="Z",
+            view="right",
+            name="screw_height",
         ),
         dwg.Linear(
-            "holder", (xl, -w / 2, zl), (xl, w / 2, zl), axis="Y",
-            view="top", name="width", requirement="R6",
+            "holder",
+            (xl, -w / 2, zl),
+            (xl, w / 2, zl),
+            axis="Y",
+            view="top",
+            name="width",
+            requirement="R6",
         ),
         dwg.Linear(
-            "holder", (0, -w / 2, g["plate_top"]), (t, -w / 2, g["plate_top"]),
-            axis="X", view="front", name="plate_thickness", requirement="R10",
+            "holder",
+            (0, -w / 2, g["plate_top"]),
+            (t, -w / 2, g["plate_top"]),
+            axis="X",
+            view="front",
+            name="plate_thickness",
+            requirement="R10",
         ),
     ]
 
