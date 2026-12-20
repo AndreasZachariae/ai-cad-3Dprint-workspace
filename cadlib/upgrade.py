@@ -149,10 +149,11 @@ def outdated(log: Log = print) -> int:
     except UpgradeError as exc:
         log(f"error: {exc}")
         return 2
-    log(f"{'component':<22} {'locked':<12} {'latest stable':<14}")
+    width = max([len("component"), *(len(b.name) for b in bumps)]) + 2
+    log(f"{'component':<{width}} {'locked':<12} {'latest stable':<14}")
     for bump in bumps:
         mark = "  <- newer" if _version_key(bump.new) > _version_key(bump.old) else ""
-        log(f"{bump.name:<22} {bump.old:<12} {bump.new:<14}{mark}")
+        log(f"{bump.name:<{width}} {bump.old:<12} {bump.new:<14}{mark}")
     log("")
     log("A newer release is only usable if all components accept it together: try it with")
     log("`cad toolchain upgrade <name>==<version> --dry-run` (changes nothing in the end).")

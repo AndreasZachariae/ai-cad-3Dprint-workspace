@@ -17,14 +17,14 @@ dependencies = [
     "ocp-tessellate==3.7.0",
     # Off-screen PNG renderer for cadlib (VTK EGL, headless; decisions D-013).
     "pyvista==0.49.3",
+    # Drawings (decisions D-027, locked since D-049): dimension/title-block helpers
+    # (Apache-2.0) and SVG -> PNG. Part of the toolchain unit, so exact pins.
+    "build123d-drafting-helpers==0.15.5",
+    "resvg-py==0.5.0",
     # cadlib's own dependencies (not part of the CAD toolchain unit, so ranges; uv.lock pins).
     # ruamel.yaml round-trips project.yaml and keeps the owner's comments (decisions D-020).
     "pydantic>=2.11,<3",
     "ruamel-yaml>=0.18,<0.20",
-    # Drawings (decisions D-027): dimension/title-block helpers (Apache-2.0) and SVG -> PNG.
-    # Both already came in through build123d-mcp; cadlib imports them directly.
-    "build123d-drafting-helpers>=0.15.5,<0.16",
-    "resvg-py>=0.5,<0.6",
     # Web backend (spec §13.1, M6): FastAPI on uvicorn, file watching for live sync,
     # multipart uploads, Pillow for upload thumbnails (already in the venv via pyvista).
     "fastapi>=0.120,<1",

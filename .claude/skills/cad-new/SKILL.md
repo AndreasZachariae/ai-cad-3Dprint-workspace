@@ -1,6 +1,6 @@
 ---
 name: cad-new
-description: Create a new CAD project in projects/<slug>/ from a description in the chat and the files in inbox/, write its requirements, then model it with the feedback loop (max 5 rounds) and commit iteration 1. Use when the owner asks for a new part or project ("make me a cable clip ...").
+description: Create a new CAD project in projects/<slug>/ from a description in the chat and the files in inbox/, write its requirements, then model it with the feedback loop (max 5 rounds) and commit iteration 1. Use whenever the owner asks for a new part, model, design or project, in any wording ("make me a cable clip", "create a new model of ...", "I need a holder for ...", "design a ..."), and no project for it exists yet.
 argument-hint: <name or description of the part>
 ---
 

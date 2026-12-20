@@ -1,15 +1,17 @@
 // Live log of the headless Claude run (spec §13.3): assistant text and tool calls, condensed
-// by the backend (D-038); cancel button; collapsible.
-import { Bot, ChevronDown, ChevronUp, Loader2, Square, Terminal, TriangleAlert, Wrench } from "lucide-react";
-import { useEffect, useRef } from "react";
+// by the backend (D-038); cancel button; collapsible. "Copy" puts the whole log on the
+// clipboard as plain text, to paste into a chat with Claude.
+import { Bot, Check, ChevronDown, ChevronUp, Copy, Loader2, ShieldAlert, Square, Terminal, TriangleAlert, Wrench } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { RunEvent } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import { useStore } from "@/store";
+import { cn, copyText } from "@/lib/utils";
+import { type RunState, useStore } from "@/store";
 import { Button } from "../ui/button";
 
 export function RunLog() {
-  const { run, slug, logOpen, setLogOpen, act } = useStore();
+  const { run, slug, logOpen, setLogOpen, act, notify } = useStore();
+  const [copied, setCopied] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const mine = run && run.slug === slug ? run : null;
   const running = mine && (mine.status === "running" || mine.status === "cancelling");
@@ -32,6 +34,23 @@ export function RunLog() {
           </span>
           <span className="font-normal normal-case tracking-normal">· {mine.id} · {mine.events.length} events</span>
         </button>
+        <Button
+          size="sm"
+          variant="ghost"
+          title="Copy the whole run log as text"
+          data-testid="run-log-copy"
+          onClick={() =>
+            copyText(runLogText(mine)).then(
+              () => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              },
+              (err) => notify(`Copy failed: ${err}`, "error"),
+            )
+          }
+        >
+          {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
+        </Button>
         {running && (
           <Button size="sm" variant="danger" disabled={mine.status === "cancelling"} onClick={() => act(() => api.cancelRun(mine.slug, mine.id), "Cancelling")}>
             <Square /> Cancel
@@ -39,7 +58,7 @@ export function RunLog() {
         )}
       </div>
       {logOpen && (
-        <div className="flex-1 overflow-auto px-2 pb-2 font-mono text-[11px]" data-testid="run-log">
+        <div className="flex-1 overflow-auto px-2 pb-2 font-mono text-[11px] select-text" data-testid="run-log">
           {mine.events.map((e) => <LogLine key={e.seq} e={e} />)}
           <div ref={end} />
         </div>
@@ -59,10 +78,22 @@ function LogLine({ e }: { e: RunEvent }) {
     case "text":
       return <div className="flex gap-1 py-0.5 font-sans text-xs whitespace-pre-wrap">{head}<Bot className="mt-0.5 size-3 shrink-0 text-primary" /><span>{e.text}</span></div>;
     case "tool":
-      return <div className="flex gap-1 py-0.5">{head}{e.name === "Bash" ? <Terminal className="mt-0.5 size-3 shrink-0 text-info" /> : <Wrench className="mt-0.5 size-3 shrink-0 text-info" />}<span className="text-info">{e.name}</span><span className="truncate" title={e.summary}>{e.summary}</span></div>;
+      return <div className="flex gap-1 py-0.5">{head}{e.name === "Bash" ? <Terminal className="mt-0.5 size-3 shrink-0 text-info" /> : <Wrench className="mt-0.5 size-3 shrink-0 text-info" />}<span className="text-info">{e.name}</span><span className="break-all whitespace-pre-wrap">{e.summary}</span></div>;
     case "tool_result":
+      if (e.denied) {
+        // Refused before it ran (permission rules or the guard hook); Claude sees why and
+        // usually retries another way, so this is a warning, not a failed run.
+        return (
+          <div className="py-0.5 pl-[5.5em] text-warn">
+            <ShieldAlert className="mr-1 inline size-3" />
+            Not run: <span className="whitespace-pre-wrap">{e.preview}</span>
+            <span className="text-muted-foreground"> (refused by Claude Code's permission check; Claude retries another way)</span>
+          </div>
+        );
+      }
+      // Errors start expanded, so their full text can be read and selected.
       return (
-        <details className={cn("py-0.5 pl-[5.5em]", e.is_error ? "text-bad" : "text-muted-foreground")}>
+        <details open={e.is_error} className={cn("py-0.5 pl-[5.5em]", e.is_error ? "text-bad" : "text-muted-foreground")}>
           <summary className="cursor-pointer truncate">{e.is_error && <TriangleAlert className="mr-1 inline size-3" />}{(e.preview ?? "").split("\n")[0] || "(no output)"}</summary>
           <pre className="whitespace-pre-wrap">{e.preview}</pre>
         </details>
@@ -72,4 +103,43 @@ function LogLine({ e }: { e: RunEvent }) {
     default:
       return <div className="py-0.5 text-muted-foreground">{head}{e.kind}</div>;
   }
+}
+
+/** The run log as plain text: one line per event, results indented under their call. */
+export function runLogText(run: RunState): string {
+  const lines = [
+    `Claude run ${run.id} · project ${run.slug} · ${run.status}`,
+    `Full log: projects/${run.slug}/output/runs/${run.id}.stream.jsonl`,
+    "",
+  ];
+  const indent = (text: string, pad: string) => text.split("\n").map((l) => pad + l).join("\n");
+  for (const e of run.events) {
+    const time = e.time?.slice(11, 19) ?? "";
+    switch (e.kind) {
+      case "status":
+        lines.push(`${time} ● ${e.status}${e.prompt ? ` — ${e.prompt}` : ""}${e.exit_code !== undefined && e.exit_code !== null ? ` (exit ${e.exit_code})` : ""}`);
+        break;
+      case "init":
+        lines.push(`${time} session ${String(e.session_id ?? "")} · ${e.model} · ${String(e.permission_mode ?? "")}`);
+        break;
+      case "text":
+        lines.push(`${time} Claude: ${indent(e.text ?? "", "  ").trimStart()}`);
+        break;
+      case "tool":
+        lines.push(`${time} [${e.name}] ${e.summary ?? ""}`);
+        break;
+      case "tool_result": {
+        const tag = e.denied ? "NOT RUN (permission check): " : e.is_error ? "ERROR: " : "";
+        lines.push(indent(tag + (e.preview || "(no output)"), "    "));
+        break;
+      }
+      case "result":
+        lines.push(`${time} ■ result: ${e.is_error ? "error" : "ok"} · ${e.num_turns ?? "?"} turns${e.duration_ms ? ` · ${(e.duration_ms / 1000).toFixed(0)} s` : ""}`);
+        if (e.text) lines.push(e.text);
+        break;
+      default:
+        lines.push(`${time} ${e.kind}`);
+    }
+  }
+  return lines.join("\n") + "\n";
 }

@@ -14,8 +14,10 @@
 9. Golden examples `mounting-plate` and `box-with-lid` (hand-written `model.py`), with expected metrics.
 
 ## Acceptance criteria
-- [ ] `cad new demo && cad build demo` works on an empty template and produces all outputs listed in spec §8.1 (except drawing).
-- [ ] Both golden examples build; metrics match within tolerance; pytest covers schema, params, checks.
-- [ ] A broken `model.py` produces a readable error in the summary and `report.json` (file, line, excerpt) instead of a crash.
-- [ ] STL is in print orientation on z = 0; STEP is in design orientation (verified by test).
-- [ ] An oversize part triggers printer fallback A1 mini → X1C → H2S. ASA/ABS never selects the A1 mini.
+- [x] `cad new demo && cad build demo` works on an empty template and produces all outputs listed in spec §8.1 (except drawing).
+- [x] Both golden examples build; metrics match within tolerance; pytest covers schema, params, checks.
+- [x] A broken `model.py` produces a readable error in the summary and `report.json` (file, line, excerpt) instead of a crash.
+- [x] STL is in print orientation on z = 0; STEP is in design orientation (verified by test).
+- [x] An oversize part triggers printer fallback A1 mini → X1C → H2S. ASA/ABS never selects the A1 mini.
+
+Status (2026-12-20): owner review passed; all criteria met (decisions D-020 to D-026).

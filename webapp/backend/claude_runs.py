@@ -143,17 +143,27 @@ def condense(msg: dict[str, Any]) -> list[dict[str, Any]]:
     if kind == "user":
         out = []
         content = (msg.get("message") or {}).get("content")
+        # Calls Claude Code refused before running (permission rules, the guard hook): the
+        # model sees the refusal and usually retries another way, so the UI shows them as a
+        # warning, not as a failure.
+        rejected = {
+            m.get("id")
+            for m in msg.get("tool_result_meta") or []
+            if isinstance(m, dict)
+            and (m.get("permission_decision") or {}).get("decision") == "reject"
+        }
         if isinstance(content, list):
             for block in content:
                 if isinstance(block, dict) and block.get("type") == "tool_result":
-                    out.append(
-                        {
-                            "kind": "tool_result",
-                            "id": block.get("tool_use_id"),
-                            "is_error": bool(block.get("is_error")),
-                            "preview": _clip(_result_text(block.get("content")), PREVIEW_CHARS),
-                        }
-                    )
+                    event = {
+                        "kind": "tool_result",
+                        "id": block.get("tool_use_id"),
+                        "is_error": bool(block.get("is_error")),
+                        "preview": _clip(_result_text(block.get("content")), PREVIEW_CHARS),
+                    }
+                    if block.get("tool_use_id") in rejected:
+                        event["denied"] = True
+                    out.append(event)
         return out
     if kind == "result":
         return [

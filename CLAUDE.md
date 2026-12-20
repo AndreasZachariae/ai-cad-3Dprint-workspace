@@ -15,10 +15,11 @@ Golden rule: **files on disk are the only state.** The VS Code chat and the web 
 write the same project files. There is no database and no hidden state: what is not in a
 file did not happen.
 
-Build status: M0–M5 are complete (M4 Claude workflow: D-031 to D-034; M5 VS Code: D-035).
-M6 (web backend, D-036 to D-040), M7 (web frontend, D-041 to D-043) and **M8 (hardening:
-`cad toolchain upgrade`, CI, guard review, smoke test; D-044 to D-046) are implemented and wait
-for the owner's review.** CI: `bash .github/ci.sh` (also what GitHub Actions runs).
+Build status: M0–M7 are complete and reviewed (M4 Claude workflow: D-031 to D-034; M5 VS Code:
+D-035; M6 web backend: D-036 to D-040; M7 web frontend: D-041 to D-043). **M8 (hardening:
+`cad toolchain upgrade`, CI, guard review, smoke test; D-044 to D-046) is reviewed except two
+criteria: CI on GitHub (blocked by the owner's GitHub billing) and a clean container rebuild
+(D-048).** CI: `bash .github/ci.sh` (also what GitHub Actions runs).
 Milestones: `setup/milestones/`.
 
 ## 2. Projects
@@ -56,7 +57,9 @@ codes: **0** all good, **1** checks failed (error severity), **2** build failed.
 `cad preview <slug>` shows the model in the owner's OCP CAD Viewer (if open) and writes nothing.
 
 Workflow skills: `/cad-new`, `/cad-apply`, `/cad-build`, `/cad-review`, `/cad-toolchain`
-(`.claude/skills/`). One **iteration** = one feedback loop = one commit:
+(`.claude/skills/`). The owner does not have to type them: a request for a new part or model
+→ load `cad-new`; a change to an existing project → `cad-apply`; build / check → `cad-build`;
+review → `cad-review`; versions / doctor warnings → `cad-toolchain`. One **iteration** = one feedback loop = one commit:
 
 1. **Round** (at most **5** per iteration; one round = one `cad build` of a changed model):
    edit `model.py` (and declared statuses / proposed requirements in `project.yaml`), then
@@ -105,9 +108,9 @@ list the blockers and propose options. Do not keep going.
 ## 5. Toolchain
 
 - build123d, build123d-mcp, ocp_vscode, ocp_tessellate, three-cad-viewer, bd_warehouse, the
-  vendored skills and the offline docs are pinned **together** in
-  `toolchain/toolchain.lock.json` (spec §7). `cad doctor` verifies them; the SessionStart hook
-  warns when they drift. On a warning, run `/cad-toolchain` before modeling.
+  drawing libraries (build123d-drafting-helpers, resvg-py), the vendored skills and the offline
+  docs are pinned **together** in `toolchain/toolchain.lock.json` (spec §7). `cad doctor`
+  verifies them; the SessionStart hook warns when they drift. On a warning, run `/cad-toolchain` before modeling.
 - For build123d API questions, **grep `toolchain/docs/` first** (`build123d-reference`
   skill); search the web only if the offline docs do not answer. Never upgrade or reinstall a
   package to get an API; never change a pin by hand. Upgrades only on the owner's request,
@@ -126,6 +129,10 @@ Hard rules (enforced by `.claude/settings.json` + `.claude/hooks/guard_bash.py`)
 4. Never write into `.git/` (Edit/Write are denied there; the guard blocks Bash writes).
 
 If the guard blocks a harmless command, rephrase it as simpler commands. Do not work around it.
+Headless runs from the web UI cannot ask for approval, so Claude Code refuses anything outside
+the allow list in `.claude/settings.json`: loops over variable paths, `sed -i` or a heredoc
+chained with other commands, files outside the repo (use `output/` for scratch files). Prefer
+one plain command per call and Edit/Write for file changes.
 It also reads the scripts a command runs and blocks what it cannot verify: commands built at
 run time (`$(...)` as a command or target), programs piped into a shell, file operations in
 code without a literal path. Run such steps directly, or write files with Edit/Write.

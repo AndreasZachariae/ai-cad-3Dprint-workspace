@@ -46,10 +46,11 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     PYTHONUNBUFFERED=1
 
 # Directories that are owned by the remote user: venv, ~/.claude and
-# ~/.vscode-server (volume mount points, so the volumes inherit the ownership),
-# shell history (volume).
+# ~/.vscode-server/extensions (volume mount points, so the volumes inherit the ownership; the
+# parent ~/.vscode-server must be writable for the VS Code server itself), shell history (volume).
 RUN install -d -o ${USERNAME} -g ${USERNAME} /opt/venv /commandhistory \
         /home/${USERNAME}/.claude /home/${USERNAME}/.vscode-server \
+        /home/${USERNAME}/.vscode-server/extensions \
     && touch /commandhistory/.bash_history /commandhistory/.zsh_history \
     && chown ${USERNAME}:${USERNAME} /commandhistory/.bash_history /commandhistory/.zsh_history \
     && echo 'export HISTFILE=/commandhistory/.bash_history PROMPT_COMMAND="history -a; ${PROMPT_COMMAND:-}"' >> /home/${USERNAME}/.bashrc \

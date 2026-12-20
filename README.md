@@ -78,7 +78,7 @@ as VS Code, so you can mix both ways:
 ./.devcontainer/container.sh shell               # bash inside the container
 ./.devcontainer/container.sh stop                # stop it
 ./.devcontainer/container.sh status              # container state and its volumes
-./.devcontainer/container.sh reset-vscode-server # drop the cached VS Code server (if broken)
+./.devcontainer/container.sh reset-vscode-server # drop the cached VS Code extensions (if broken)
 ```
 
 `up`, `rebuild` and `shell` need the devcontainer CLI. The easiest way to get it is
@@ -93,10 +93,9 @@ docker rm -f $(docker ps -aq --filter "label=devcontainer.local_folder=$PWD")  #
 ```
 
 **What survives a rebuild:** three Docker volumes stay in place: the Claude login
-(`~/.claude`), the shell history, and the VS Code server with its extensions
-(`~/.vscode-server`). The VS Code server is downloaded only once, so later reconnects are
-fast. It is downloaded again only when VS Code on the host is updated, because the server
-must match the host's exact VS Code version.
+(`~/.claude`), the shell history, and the VS Code extensions (`~/.vscode-server/extensions`).
+The VS Code server itself (about 100 MB) is downloaded again for each new container. Caching
+it too made rebuilds hang until **Developer: Reload Window** (decisions D-048).
 
 ## Working with Claude
 
@@ -243,7 +242,8 @@ not `localhost`/`127.0.0.1` and changes coming from other web sites (by their `O
 
 build123d and its ecosystem change often, and docs or skills written for another version
 make Claude write broken code. So the CAD libraries (build123d, build123d-mcp, bd_warehouse,
-ocp_vscode, ocp-viewer-core, ocp-tessellate, pyvista), the web viewer (three-cad-viewer), the
+ocp_vscode, ocp-viewer-core, ocp-tessellate, pyvista, and the drawing libraries
+build123d-drafting-helpers and resvg-py), the web viewer (three-cad-viewer), the
 OCP CAD Viewer extension, the vendored skills and the offline API docs in `toolchain/docs/`
 are pinned **together** and recorded in `toolchain/toolchain.lock.json`.
 

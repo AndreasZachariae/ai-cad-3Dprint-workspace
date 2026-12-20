@@ -17,6 +17,6 @@
 - [x] A headless Claude run started via the API processes a pending request end to end, streams its log, and can be cancelled.
 - [x] Path traversal attempts return 400/404.
 
-Status (2026-12-19): implemented, waiting for the owner's review. Decisions D-036 to D-040;
+Status (2026-12-20): owner review passed; all criteria met. Implemented 2026-12-19. Decisions D-036 to D-040;
 tests `tests/test_web_api.py`, `tests/test_web_units.py`; real headless run and cancel:
 `setup/m6-evidence/` (D-038).

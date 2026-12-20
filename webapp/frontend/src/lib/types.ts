@@ -196,6 +196,8 @@ export interface RunEvent {
   summary?: string;
   preview?: string;
   is_error?: boolean;
+  /** tool_result refused before it ran (permission rules, guard hook). */
+  denied?: boolean;
   model?: string;
   num_turns?: number;
   duration_ms?: number;

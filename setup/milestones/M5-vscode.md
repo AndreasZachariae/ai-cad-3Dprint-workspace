@@ -10,6 +10,8 @@
 5. README section "Working in VS Code" with a screenshot.
 
 ## Acceptance criteria
-- [ ] After "Reopen in Container", the status bar shows the buttons. Each one works for the project of the active file.
-- [ ] Running a `model.py` shows parts, refs and bed in OCP CAD Viewer.
-- [ ] Extension versions are pinned and `cad doctor` checks the OCP extension ↔ ocp_vscode match.
+- [x] After "Reopen in Container", the status bar shows the buttons. Each one works for the project of the active file.
+- [x] Running a `model.py` shows parts, refs and bed in OCP CAD Viewer.
+- [x] Extension versions are pinned and `cad doctor` checks the OCP extension ↔ ocp_vscode match.
+
+Status (2026-12-20): owner review passed; all criteria met (decision D-035).

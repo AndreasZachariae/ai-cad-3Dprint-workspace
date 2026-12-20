@@ -1,6 +1,6 @@
 ---
 name: cad-apply
-description: Apply changes to an existing CAD project. Processes every pending change request in projects/<slug>/requests/ plus any instruction given in the chat, updates the requirements, edits model.py, runs the feedback loop (max 5 rounds), marks the requests done and commits one iteration. Use when the owner asks to change an existing project, or after edits in the web UI.
+description: Apply changes to an existing CAD project. Processes every pending change request in projects/<slug>/requests/ plus any instruction given in the chat, updates the requirements, edits model.py, runs the feedback loop (max 5 rounds), marks the requests done and commits one iteration. Use whenever the owner asks to change, fix, improve or resize an existing project ("make the clip wider", "the hole is too small"), or after edits in the web UI.
 argument-hint: <slug> [change instruction]
 ---
 

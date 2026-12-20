@@ -10,7 +10,9 @@
 5. Golden examples `shelf-bracket` (20 N, orientation-sensitive) and `adapter-from-step` (STEP fixture, boolean modification).
 
 ## Acceptance criteria
-- [ ] Drawings for all golden examples are readable (screenshots in the summary) and contain the critical dimensions defined in their models.
-- [ ] `shelf-bracket`: auto orientation puts the layers so the bending stress is not across layers, or the report explains why not. The strength section shows the calculation and status for R2.
-- [ ] Strength formulas are unit-tested against hand-calculated reference values.
-- [ ] `adapter-from-step` builds from the reference STEP and passes its fit check.
+- [x] Drawings for all golden examples are readable (screenshots in the summary) and contain the critical dimensions defined in their models.
+- [x] `shelf-bracket`: auto orientation puts the layers so the bending stress is not across layers, or the report explains why not. The strength section shows the calculation and status for R2.
+- [x] Strength formulas are unit-tested against hand-calculated reference values.
+- [x] `adapter-from-step` builds from the reference STEP and passes its fit check.
+
+Status (2026-12-20): owner review passed; all criteria met (decisions D-027 to D-030).

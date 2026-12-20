@@ -12,7 +12,9 @@
 7. Create `setup/decisions.md` if missing. Log the base image and any deviations.
 
 ## Acceptance criteria
-- [ ] "Reopen in Container" builds and opens without errors on a clean Linux host.
-- [ ] Inside the container: `python -c "import build123d, ocp_vscode"` works; `cad --version` works; `claude --version` works; the Claude login persists across container rebuilds.
-- [ ] `pytest tests/test_guard.py` passes. Manual check: Claude asked to `git push` is blocked; asked to `rm -r projects/x` is blocked; with `CAD_WORKSPACE_CONTAINER` unset, Bash is blocked.
-- [ ] `git status` shows no ignored artifacts.
+- [x] "Reopen in Container" builds and opens without errors on a clean Linux host.
+- [x] Inside the container: `python -c "import build123d, ocp_vscode"` works; `cad --version` works; `claude --version` works; the Claude login persists across container rebuilds.
+- [x] `pytest tests/test_guard.py` passes. Manual check: Claude asked to `git push` is blocked; asked to `rm -r projects/x` is blocked; with `CAD_WORKSPACE_CONTAINER` unset, Bash is blocked.
+- [x] `git status` shows no ignored artifacts.
+
+Status (2026-12-20): owner review passed; all criteria met (decisions D-001 to D-010).

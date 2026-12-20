@@ -8,11 +8,11 @@
 #   .devcontainer/container.sh shell               bash inside the running container
 #   .devcontainer/container.sh stop                stop the container
 #   .devcontainer/container.sh status              show the container and its volumes
-#   .devcontainer/container.sh reset-vscode-server remove the cached VS Code server volume
+#   .devcontainer/container.sh reset-vscode-server remove the cached VS Code extensions volume
 #
 # The container is the same one VS Code's "Reopen in Container" uses (it is found by the
 # devcontainer.local_folder label), so both ways can be mixed freely. The volumes (Claude
-# login, shell history, VS Code server) survive "rebuild".
+# login, shell history, VS Code extensions) survive "rebuild".
 #
 # Needs Docker and the devcontainer CLI for up/rebuild/shell. The CLI is looked up in this order:
 #   1. `devcontainer` on PATH
@@ -122,18 +122,18 @@ cmd_reset_vscode_server() {
   ids="$(container_ids)"
   [ -n "$ids" ] || die "no container found, so the volume name is unknown. See 'docker volume ls'."
   for id in $ids; do
-    vol="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/home/vscode/.vscode-server"}}{{.Name}}{{end}}{{end}}' "$id")"
+    vol="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/home/vscode/.vscode-server/extensions"}}{{.Name}}{{end}}{{end}}' "$id")"
     if [ -n "$vol" ]; then
       vols+=("$vol")
     fi
   done
-  [ "${#vols[@]}" -gt 0 ] || die "the container has no VS Code server volume (rebuild it first)."
-  echo "container.sh: removing the container and the VS Code server cache: ${vols[*]}"
+  [ "${#vols[@]}" -gt 0 ] || die "the container has no VS Code extensions volume (rebuild it first)."
+  echo "container.sh: removing the container and the VS Code extensions cache: ${vols[*]}"
   echo "              (the Claude login and the shell history volumes are kept)"
   # shellcheck disable=SC2086  # one id per word
   docker rm -f $ids >/dev/null
   docker volume rm "${vols[@]}"
-  echo "container.sh: done. Run '$0 up' (or 'Reopen in Container'); VS Code re-downloads its server once."
+  echo "container.sh: done. Run '$0 up' (or 'Reopen in Container'); VS Code re-installs its extensions once."
 }
 
 if [ "${CAD_WORKSPACE_CONTAINER:-}" = "1" ]; then

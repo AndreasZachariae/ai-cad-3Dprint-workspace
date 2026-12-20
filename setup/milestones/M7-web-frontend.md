@@ -16,7 +16,7 @@
 - [x] Changing `model.py` via VS Code chat updates the open browser view automatically.
 - [x] Screenshots of each main state are in the M7 summary.
 
-Status (2026-12-19): implemented, waiting for the owner's review. Decisions D-041 to D-043;
+Status (2026-12-20): owner review passed; all criteria met. Implemented 2026-12-19. Decisions D-041 to D-043;
 screenshots and measurements: `setup/m7-evidence/` (README there). Distance and angle are
 one tool in three-cad-viewer 5 (D-042). The golden examples are shown with
 `cad serve --projects-dir examples`.

@@ -16,8 +16,10 @@
 6. Implement `toolchain.lock.json`, `cad doctor`, `cad toolchain status`, and the SessionStart hook (spec §7.3). `upgrade` comes in M8.
 
 ## Acceptance criteria
-- [ ] `cad doctor` passes in a fresh container and fails with a clear message if a version is changed by hand.
-- [ ] The build123d-mcp tools are visible in Claude Code (`/mcp`) and use the repo's build123d version (verified by version output).
-- [ ] A PNG render and a three-cad-viewer page with measuring work headless (screenshots in the M1 summary).
-- [ ] `toolchain/docs/` contains docs for exactly the installed versions; the API index is generated, not hand-written.
-- [ ] `decisions.md` documents renderer choice, skill adoption, and version pins with reasons.
+- [x] `cad doctor` passes in a fresh container and fails with a clear message if a version is changed by hand.
+- [x] The build123d-mcp tools are visible in Claude Code (`/mcp`) and use the repo's build123d version (verified by version output).
+- [x] A PNG render and a three-cad-viewer page with measuring work headless (screenshots in the M1 summary).
+- [x] `toolchain/docs/` contains docs for exactly the installed versions; the API index is generated, not hand-written.
+- [x] `decisions.md` documents renderer choice, skill adoption, and version pins with reasons.
+
+Status (2026-12-20): owner review passed; all criteria met (decisions D-011 to D-019).

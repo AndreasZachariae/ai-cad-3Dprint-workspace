@@ -26,7 +26,7 @@ happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-ev
 | D-016 | OCP CAD Viewer in VS Code | M1 |  |
 | D-017 | Offline docs format and location | M1 |  |
 | D-018 | Lock file and `cad doctor` design | M1 | `upgrade` and `doctor --no-vscode`: D-044 |
-| D-019 | Container helper script and cached VS Code server | M1 |  |
+| D-019 | Container helper script and cached VS Code server | M1 | cache only the extensions: D-048 |
 | D-020 | cadlib dependencies and CLI | M2 |  |
 | D-021 | Printer volumes and material values verified | M2 |  |
 | D-022 | Hardware data from bd_warehouse, insert brand default | M2 |  |
@@ -34,7 +34,7 @@ happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-ev
 | D-024 | Requirement checks and `measures()` | M2 |  |
 | D-025 | Print orientation and printer selection, M2 version | M2 | extended by D-028 |
 | D-026 | Outputs: renders, scene, checks | M2 |  |
-| D-027 | Drawings: build123d projection + drafting helpers | M3 |  |
+| D-027 | Drawings: build123d projection + drafting helpers | M3 | both libraries locked: D-049 |
 | D-028 | Print orientation, M3 version | M3 |  |
 | D-029 | Strength hand calculations | M3 |  |
 | D-030 | M3 golden examples | M3 |  |
@@ -55,6 +55,8 @@ happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-ev
 | D-045 | Guard hook: bypass review | M8 |  |
 | D-046 | CI, web UI smoke test, deterministic live sync | M8 |  |
 | D-047 | Viewer grid through the origin; print view origin at the bed corner | M8 |  |
+| D-048 | Cache only the VS Code extensions across rebuilds | M8 |  |
+| D-049 | Drawing libraries in the locked toolchain; copyable run log | M8 |  |
 
 ## D-001 Interview decisions (2026-12-18)
 Context: Requirements interview with the owner before implementation.
@@ -1096,3 +1098,54 @@ Decision:
   which stays centred under the assembled parts as context.
 Consequences: Grid labels in the print view read bed coordinates. Existing projects need a
 rebuild (`cad build`) for the new print scene; the grid change needs no rebuild.
+
+## D-048 Cache only the VS Code extensions across rebuilds (2026-12-20)
+Context: Owner's rebuild check (M8): the container was rebuilt, but VS Code waited forever and
+attached only after **Developer: Reload Window**. The Ruff extension was also missing again:
+`cad doctor` found no `charliermarsh.ruff` folder, while `code --install-extension` answered
+"already installed". The server log shows why: on 2026-12-19 VS Code deleted Ruff 2026.102.0
+from disk ("Deleting extensions marked as removed"), but its entry stayed in
+`extensions/extensions.json`. The logs do not say why it was marked as removed. Both
+problems come from state of the old container that the D-019 volume carried over: it held all
+of `~/.vscode-server` (server binaries, server data, logs, extension registry).
+Decision:
+- The volume holds only `~/.vscode-server/extensions` (`vscode-extensions-${devcontainerId}`),
+  as the VS Code docs ("Avoiding extension reinstalls on container rebuild") show. The server
+  itself (about 100 MB) is downloaded again for each new container. The Dockerfile creates
+  `~/.vscode-server` and the mount point owned by `vscode`.
+- `container.sh reset-vscode-server` now removes the extensions volume; `status` lists it.
+- The stale Ruff entry in the running container was repaired with
+  `code --uninstall-extension charliermarsh.ruff` and a pinned reinstall; doctor 27/27.
+Consequences: The new volume name starts empty, so the first rebuild installs the extensions
+once; the old `vscode-server-<id>` volume stays unused until removed by hand (`docker volume
+ls`, `docker volume rm`). That this fixes the attach hang is an inference from the logs and
+the VS Code docs: it was not reproduced, because a rebuild cannot be run from inside the
+container. The owner's next rebuild is the check (M8 criterion 3).
+
+## D-049 Drawing libraries in the locked toolchain; copyable run log (2026-12-20)
+Context: The owner asked to add the drawing libraries to the locked toolchain (offered in
+D-027), and to make the web UI's run log copyable, after a headless run showed "A variable in
+this command can't be checked before it runs".
+Decision:
+- `build123d-drafting-helpers==0.15.5` and `resvg-py==0.5.0`, the installed versions, are exact
+  pins in `pyproject.toml`; `uv lock` changed only the two specifiers, nothing was reinstalled.
+  `cad toolchain lock` adds them to `toolchain.lock.json` → `python`, so `cad doctor` checks
+  them (29 checks) and `cad toolchain outdated` / `upgrade` treat them as components. Golden
+  regression re-recorded: 4 passed.
+- The message came from Claude Code's own permission check, not from the guard hook: headless
+  runs cannot ask for approval, so a command outside the allow list is refused (a `for` loop
+  over `$f` paths, `sed -i` or a heredoc chained with other commands, a file in `/tmp`). Claude
+  saw the refusal and retried with plain commands; the run succeeded (4 refusals in 49 turns).
+  `condense()` now marks such results `denied` (from `tool_result_meta` →
+  `permission_decision.decision == "reject"`), and the run log shows them in amber as "Not
+  run" instead of as an error. CLAUDE.md §6 tells Claude to prefer plain commands in headless
+  runs.
+- Run log: a **Copy** button puts the whole log on the clipboard as plain text (header with
+  run id, status and the path of the full `stream.jsonl`; results indented under their call;
+  errors and refusals tagged). Tool calls wrap instead of being cut off, and error results
+  start expanded so they can be selected.
+- The `cad-new` and `cad-apply` skill descriptions list more ways of asking, and CLAUDE.md §3
+  maps requests to skills, so the owner does not need to type the slash commands.
+Consequences: Refused calls cost a turn but do not fail a run. Widening the allow list in
+`.claude/settings.json` would avoid them; it is left as is, because every entry there also
+applies to interactive sessions.

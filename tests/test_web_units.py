@@ -236,6 +236,34 @@ def test_condense_stream_messages():
     assert condense({"type": "rate_limit_event"}) == []
 
 
+def test_condense_marks_permission_denials():
+    # As Claude Code 2.1 writes a call its permission rules refused (seen in a real run).
+    denied = {
+        "type": "user",
+        "message": {
+            "content": [
+                {
+                    "type": "tool_result",
+                    "content": "A variable in this command can't be checked before it runs",
+                    "is_error": True,
+                    "tool_use_id": "t2",
+                },
+                {"type": "tool_result", "content": "ok", "tool_use_id": "t3"},
+            ]
+        },
+        "tool_result_meta": [
+            {
+                "id": "t2",
+                "non_execution_kind": "user-rejected",
+                "permission_decision": {"decision": "reject", "source": "config"},
+            }
+        ],
+    }
+    first, second = condense(denied)
+    assert first["denied"] and first["is_error"]
+    assert "denied" not in second
+
+
 # --- uploads and paths ----------------------------------------------------------------
 
 

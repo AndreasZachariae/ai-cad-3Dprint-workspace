@@ -32,9 +32,10 @@
     // Claude login + settings survive container rebuilds (as in the Anthropic reference).
     "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume",
     "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
-    // VS Code server + extensions survive rebuilds: no re-download on every rebuild,
-    // only when the host's VS Code version changes (decisions D-019).
-    "source=vscode-server-${devcontainerId},target=/home/vscode/.vscode-server,type=volume"
+    // Extensions survive rebuilds (no re-download). Only the extensions folder, as in the VS Code
+    // docs: caching all of ~/.vscode-server carried stale server state into the new container
+    // (rebuild hung until "Reload Window", an extension deleted but still registered; D-048).
+    "source=vscode-extensions-${devcontainerId},target=/home/vscode/.vscode-server/extensions,type=volume"
   ],
   "forwardPorts": [8765, 5173],
   "portsAttributes": {
