@@ -1,0 +1,105 @@
+# Project metadata, print settings and structured requirements (spec §8.2).
+# Edited by the owner, Claude and the web UI. Validated by `cad build`.
+schema_version: 1
+name: "stadia-controller-holder"
+slug: stadia-controller-holder
+created: 2026-12-20
+status: in-progress      # draft | in-progress | done | archived
+purpose: "I want to hang my stadio controller on the wll and want a simple holder that mounts with 2 screws to the wall and has a fitting side where i can just place the controller. It can be smaller than the controller and only hold where necessary. Hold it at an agnle to display it."
+print:
+  printer: auto          # auto | a1-mini | x1c | h2s   (config/printers.yaml)
+  material: PLA        # PLA | PETG | ASA/ABS        (config/materials.yaml)
+  nozzle_mm: 0.4
+  orientation: {holder: auto}  # per part: auto | as-modeled | face:-Z | rot:[rx,ry,rz]
+# Requirement example:
+#   - id: R1
+#     text: Shelf board 16 mm thick must slide in with light friction
+#     kind: fit            # dimension | fit | load | feature | constraint | note
+#     added: 2026-12-18
+#     source: user         # user | claude (proposed, needs the owner's confirmation)
+#     check: {type: clearance, value: "param:slot_width", target_mm: 16.0, clearance_mm: 0.2}
+#     status: open         # open | met | violated | unverifiable | archived
+#     evidence: ""
+requirements:
+  - id: R1
+    text: Mounts to the wall with 2 screws
+    kind: feature
+    added: 2026-12-20
+    source: user
+    check: {type: hole, part: holder, diameter_mm: 4.65, count: 2, tol_mm: 0.01}
+    status: open
+    evidence: ""
+  - id: R2
+    text: The controller is simply placed onto the holder and lifted off (no clip, no clamping)
+    kind: feature
+    added: 2026-12-20
+    source: user
+    status: met
+    evidence: "Open seat with a front lip, no clip: the controller's centre body drops onto the tongue between the grips, its top leans on the plate; lift it up and forward to take it off (model.py build)"
+  - id: R3
+    text: Smaller than the controller, holds it only where necessary (narrower and lower than the controller, 163 x 105 mm)
+    kind: constraint
+    added: 2026-12-20
+    source: user
+    check: {type: bbox, part: holder, max_mm: [null, 40, 105]}
+    status: open
+    evidence: ""
+  - id: R4
+    text: Holds the controller at an angle to display it (face tilted up 15-45° from vertical; default 30°)
+    kind: feature
+    added: 2026-12-20
+    source: user
+    check: {type: dimension, value: "measure:display_angle", min_mm: 15.0, max_mm: 45.0}
+    status: open
+    evidence: ""
+  - id: R5
+    text: >-
+      Controller dimensions assumed (not measured): Google Stadia controller about 163 x 105 x 64 mm,
+      268 g; free gap between the grips at the centre body 30 mm; centre body 32 mm thick at its
+      bottom edge; 60 mm from the top back edge down to the bottom edge between the grips.
+      The owner should measure these and set the params grip_gap, crotch_thickness, top_to_crotch
+    kind: note
+    added: 2026-12-20
+    source: claude
+    status: unverifiable
+    evidence: "No photos or measurements of the controller in input/; values are estimates. They drive params grip_gap, crotch_thickness, top_to_crotch (R6, R7 check the holder against them)"
+  - id: R6
+    text: The tongue fits between the controller's grips with 2 mm clearance per side
+    kind: fit
+    added: 2026-12-20
+    source: claude
+    check: {type: clearance, hole: "param:grip_gap", shaft: "measure:tongue_width", clearance_mm: 2.0, per_side: true, tol_mm: 0.05}
+    status: open
+    evidence: ""
+  - id: R7
+    text: The seat (controller back to lip) is 2 mm deeper than the controller's centre body is thick
+    kind: fit
+    added: 2026-12-20
+    source: claude
+    check: {type: clearance, hole: "measure:seat_depth", shaft: "param:crotch_thickness", clearance_mm: 2.0, tol_mm: 0.05}
+    status: open
+    evidence: ""
+  - id: R8
+    text: Wall screws are 4 mm countersunk wood screws (with wall plugs); the heads sit flush so the controller leans on a flat plate
+    kind: feature
+    added: 2026-12-20
+    source: claude
+    status: met
+    evidence: "2 × M4 clearance holes Ø4.65 with 90° countersinks for ISO 10642 heads (+0.35 mm), cut from the front face, so the heads end flush (hardware.clearance_hole head=countersunk); fits 4 mm wood screws"
+  - id: R9
+    text: Both screws can be driven straight from the front, the tongue does not block the screwdriver (at least 3 mm free above the tongue)
+    kind: constraint
+    added: 2026-12-20
+    source: claude
+    check: {type: dimension, value: "measure:screw_driver_gap", min_mm: 3.0}
+    status: open
+    evidence: ""
+  - id: R10
+    text: Carries the controller (268 g = 2.6 N) with margin for knocks and placing it, 10 N down at the lip, safety factor 2
+    kind: load
+    added: 2026-12-20
+    source: claude
+    check: {type: load, force_N: 10, safety_factor: 2.0}
+    status: open
+    evidence: ""
+params: {}               # overrides of model.py parameter defaults (web UI sliders)
