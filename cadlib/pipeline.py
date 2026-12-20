@@ -289,6 +289,16 @@ def run_critical_dims(module, instance, parts, project: Project):
         elif item.part not in parts:
             warnings.append(f"critical_dims(): unknown part {item.part!r}")
         else:
+            if item.param is not None:
+                value = getattr(instance, item.param, None)
+                if item.param.startswith("_") or not hasattr(instance, item.param):
+                    warnings.append(
+                        f"critical_dims(): {item.name or item.part}: unknown parameter "
+                        f"{item.param!r} (not a field of Params)"
+                    )
+                    item.param = None
+                elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                    item.param_value = float(value)
             items.append(item)
     return items, warnings
 
@@ -640,10 +650,12 @@ def _run(project, mode, overrides, views, render, drawings, report, stage) -> No
         report["assembly"]["files"]["step"] = "output/assembly.step"
         stage("export", t0)
 
+        dim_items, dim_warnings = run_critical_dims(module, instance, parts, project)
+        report["build"]["warnings"] += dim_warnings
         if drawings:
             t0 = time.perf_counter()
             report["drawings"] = _drawings(
-                project, pf, module, instance, parts, part_info, material, rules, report, png=render
+                project, pf, dim_items, parts, part_info, material, rules, png=render, report=report
             )
             stage("drawings", t0)
     elif mode == "check":
@@ -655,9 +667,17 @@ def _run(project, mode, overrides, views, render, drawings, report, stage) -> No
     report["build"]["warnings"] += ref_warnings
 
     if mode == "build":
+        from cadlib import drawing as drawinglib
         from cadlib import tessellate
 
         t0 = time.perf_counter()
+        # Dimension lines with parameter names for the web viewer (D-052). Written before
+        # scene.json, whose change makes the viewer fetch both.
+        dims = drawinglib.scene_dims(dim_items, parts)
+        (out / "viewer").mkdir(parents=True, exist_ok=True)
+        (out / "viewer" / "dims.json").write_text(
+            json.dumps({"schema": 1, "dims": dims}, indent=1) + "\n", encoding="utf-8"
+        )
         scene = tessellate.build_scene(parts, placed, overhang_faces, volumes, refs)
         tessellate.write_scene(scene, out / "viewer" / "scene.json")
         stage("scene", t0)
@@ -805,12 +825,10 @@ def print_layout(
     return layout, warnings
 
 
-def _drawings(project, pf, module, instance, parts, part_info, material, rules, report, png):
+def _drawings(project, pf, items, parts, part_info, material, rules, png, report):
     """SVG drawing per part; PNG previews in renders/ unless renders are off."""
     from cadlib import drawing as drawinglib
 
-    items, warnings = run_critical_dims(module, instance, parts, project)
-    report["build"]["warnings"] += warnings
     settings = drawinglib.Settings(
         projection=rules.drawing.projection,
         font_size=rules.drawing.font_size_mm,

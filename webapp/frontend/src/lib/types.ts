@@ -325,3 +325,24 @@ export interface RunLogEvent {
   run_id: string;
   event: RunEvent;
 }
+
+/** output/viewer/dims.json → dims[] (cadlib.drawing.scene_dims, D-052). Design coordinates. */
+export interface SceneDim {
+  kind: "linear" | "diameter";
+  part: string;
+  name: string;
+  param: string | null;
+  param_value: number | null;
+  requirement: string | null;
+  value: number;
+  text: string;
+  /** linear: measured points and the dimension line a-b beside the part */
+  p1?: [number, number, number];
+  p2?: [number, number, number];
+  a?: [number, number, number];
+  b?: [number, number, number];
+  /** diameter: hole centres, axis, diameter */
+  centers?: [number, number, number][];
+  axis?: [number, number, number];
+  diameter?: number;
+}

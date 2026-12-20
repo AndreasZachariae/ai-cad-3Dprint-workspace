@@ -16,9 +16,16 @@ Critical dimensions (design coordinates, mm):
 
     def critical_dims(p, parts):
         return [
-            dwg.Linear("plate", (-32, -17, 5), (32, -17, 5), axis="X", requirement="R2"),
+            dwg.Linear("plate", (-32, -17, 5), (32, -17, 5), axis="X", requirement="R2",
+                       param="width"),
             *dwg.holes("plate", parts["plate"]),   # grouped Ø callouts, e.g. "4× Ø4.65"
         ]
+
+`param`: the `Params` field this dimension shows. The drawing labels it "width = 64"
+(or "66 (width)" when the measured length differs from the parameter value), and the
+web viewer draws it as a 3D dimension line with that name (`scene_dims()` →
+`output/viewer/dims.json`, D-052). Where the longer label finds no room, the drawing falls
+back to the plain value.
 
 A dimension that cannot be placed without overlapping a view, a label, the title block
 or the frame is skipped and logged (report "Drawings" section), never drawn on top.
@@ -31,7 +38,7 @@ import datetime as dt
 import math
 import subprocess
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +93,7 @@ class Linear:
     `p1`/`p2`: points (tuples, Vectors, Vertices) or shapes (their centre). `axis`:
     "X", "Y" or "Z"; omitted, p1 → p2 must be parallel to an axis. `view`: "auto",
     "front", "top" or "right". `requirement`: the requirement this dimension shows.
+    `param`: the `Params` field it shows (label "name = value", web viewer).
     """
 
     part: str
@@ -96,6 +104,9 @@ class Linear:
     label: str | None = None
     name: str | None = None
     requirement: str | None = None
+    param: str | None = None
+    # Set by the build from the Params instance (cadlib.pipeline.run_critical_dims).
+    param_value: float | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass
@@ -104,7 +115,8 @@ class Diameter:
 
     `at`: a cylindrical Face, a circular Edge, a `checks.find_holes()` entry, or a point
     on the axis (then give `diameter` and `axis`). `centers`: further features of the
-    same group (centre marks, counted in "n×"). `suffix`, e.g. "THRU".
+    same group (centre marks, counted in "n×"). `suffix`, e.g. "THRU". `param`: the
+    `Params` field it shows (as for Linear).
     """
 
     part: str
@@ -118,13 +130,16 @@ class Diameter:
     view: str = "auto"
     name: str | None = None
     requirement: str | None = None
+    param: str | None = None
+    param_value: float | None = field(default=None, repr=False, compare=False)
 
 
-def holes(part: str, shape, min_diameter: float = 0.0) -> list[Diameter]:
+def holes(part: str, shape, min_diameter: float = 0.0, param: str | None = None) -> list[Diameter]:
     """Diameter callouts for the holes of `shape`, grouped by diameter and axis.
 
     A hole is a concave cylinder that goes at least 3/4 around its axis, so concave
-    corner rounds (a quarter circle) are not called out.
+    corner rounds (a quarter circle) are not called out. `param`: the `Params` field that
+    sets these holes (e.g. "screw"), for every group.
     """
     from cadlib.checks import CLOSED_HOLE_DEG, find_holes
 
@@ -143,6 +158,7 @@ def holes(part: str, shape, min_diameter: float = 0.0) -> list[Diameter]:
                 members[0],
                 centers=members[1:],
                 name=f"hole_d{_fmt(diameter).replace('.', '_')}",
+                param=param,
             )
         )
     return out
@@ -154,6 +170,22 @@ def holes(part: str, shape, min_diameter: float = 0.0) -> list[Diameter]:
 def _fmt(value: float, decimals: int = 2) -> str:
     text = f"{value:.{decimals}f}".rstrip("0").rstrip(".")
     return "0" if text in ("", "-0") else text
+
+
+PARAM_MATCH_MM = 0.005  # a dimension "is" its parameter when they agree this closely
+
+
+def param_label(param: str | None, text: str, value: float, param_value: float | None) -> str:
+    """`text` (the measured value, e.g. "30" or "Ø4.65") with the parameter's name.
+
+    "grip_gap = 30" when the dimension equals the parameter, "34 (grip_gap)" when the
+    parameter only drives it (e.g. gap plus clearance), `text` alone without a parameter.
+    """
+    if not param:
+        return text
+    if param_value is not None and abs(param_value - value) <= PARAM_MATCH_MM:
+        return f"{param} = {text}"
+    return f"{text} ({param})"
 
 
 def _vec(value) -> np.ndarray:
@@ -413,6 +445,7 @@ class DimRecord:
     reason: str = ""
     requirement: str | None = None
     value_mm: float | None = None
+    param: str | None = None
 
     def as_dict(self) -> dict:
         return {k: v for k, v in self.__dict__.items() if v is not None and v != ""}
@@ -432,6 +465,17 @@ class Sheet:
     lines: list[Rect] = field(default_factory=list)
     witness: list[Rect] = field(default_factory=list)  # extension lines (thin rects)
     leaders: list[tuple] = field(default_factory=list)  # leader shafts (segments)
+
+    PLACED = ("annotations", "thin", "labels", "lines", "witness", "leaders")
+
+    def snapshot(self) -> dict[str, list]:
+        """What dimension placement adds to the sheet, to try another order."""
+        return {name: list(getattr(self, name)) for name in self.PLACED}
+
+    def restore(self, snap: dict[str, list]) -> None:
+        for name, items in snap.items():
+            setattr(self, name, list(items))
+
     bbox: tuple[np.ndarray, np.ndarray] | None = None  # part bbox (design coordinates)
 
     def depth(self, view: str, point: np.ndarray) -> float:
@@ -501,7 +545,7 @@ def place_linear(sheet: Sheet, item: Linear, centre, index: int) -> DimRecord:
             str(exc),
             item.requirement,
         )
-    label = item.label or _fmt(value)
+    label = item.label or param_label(item.param, _fmt(value), value, item.param_value)
     if item.view == "auto":
         # Prefer the view whose camera sees the points nearest: features on the face
         # towards that camera are drawn as visible lines there, not hidden ones.
@@ -635,12 +679,7 @@ def place_diameter(sheet: Sheet, item: Diameter, centre, index: int) -> DimRecor
             str(exc),
             item.requirement,
         )
-    count = item.count if item.count is not None else 1 + len(item.centers)
-    label = item.label or (
-        (f"{count}× " if count > 1 else "")
-        + f"Ø{_fmt(dia)}"
-        + (f" {item.suffix}" if item.suffix else "")
-    )
+    label = _diameter_text(item, dia)
     axis = _axis_name(axis_vec)
     view = ALONG_VIEW.get(axis or "") if item.view == "auto" else item.view
     if view is None or view not in ORTHO or _axis_name(np.asarray(VIEWS[view][0])) != axis:
@@ -738,6 +777,142 @@ def place_diameter(sheet: Sheet, item: Diameter, centre, index: int) -> DimRecor
         item.requirement,
         round(dia, 4),
     )
+
+
+def _diameter_text(item: Diameter, dia: float) -> str:
+    count = item.count if item.count is not None else 1 + len(item.centers)
+    return item.label or (
+        (f"{count}× " if count > 1 else "")
+        + param_label(item.param, f"Ø{_fmt(dia)}", dia, item.param_value)
+        + (f" {item.suffix}" if item.suffix else "")
+    )
+
+
+def scene_dims(items: Sequence[Linear | Diameter], parts: dict) -> list[dict]:
+    """The critical dimensions as 3D annotations for the web viewer (D-052).
+
+    Design coordinates, mm. A linear dimension keeps its points `p1`/`p2` and gets a
+    dimension line `a`-`b` parallel to its axis, moved out of the part's bounding box on
+    the side nearest the points (further dimensions on the same side step outwards). A
+    diameter gives the centres, axis and diameter of its holes. Items that cannot be
+    resolved are left out (the drawing reports them). Lines move out along a wide
+    direction of the part, not along a thin one (a plate's thickness).
+    """
+    out: list[dict] = []
+    boxes: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    tiers: dict[tuple, int] = {}
+    for index, item in enumerate(items):
+        shape = parts.get(item.part)
+        if shape is None:
+            continue
+        if item.part not in boxes:
+            bb = shape.bounding_box()
+            boxes[item.part] = (
+                np.array([bb.min.X, bb.min.Y, bb.min.Z]),
+                np.array([bb.max.X, bb.max.Y, bb.max.Z]),
+            )
+        lo, hi = boxes[item.part]
+        gap = max(3.0, 0.08 * float(np.linalg.norm(hi - lo)))
+        base = {
+            "part": item.part,
+            "param": item.param,
+            "param_value": item.param_value,
+            "requirement": item.requirement,
+        }
+        try:
+            if isinstance(item, Linear):
+                name, p1, p2, axis, value = _linear_record(item, index)
+                unit = UNIT[axis]
+                extent = hi - lo
+                sides = [k for k, other in enumerate("XYZ") if other != axis]
+                # Not out of a thin direction (a plate's thickness) while a wide one is left:
+                # the line would stand up from the face instead of lying beside the part.
+                wide = [k for k in sides if extent[k] >= 0.25 * float(extent.max())] or sides
+                best = None
+                for k in wide:
+                    for sign in (1.0, -1.0):
+                        near = max(p1[k], p2[k]) if sign > 0 else min(p1[k], p2[k])
+                        dist = sign * ((hi[k] if sign > 0 else lo[k]) - near)
+                        if best is None or dist < best[0] - 1e-6:
+                            best = (dist, k, sign)
+                dist, k, sign = best
+                tier = tiers.get((item.part, axis, k, sign), 0)
+                tiers[(item.part, axis, k, sign)] = tier + 1
+                offset = np.zeros(3)
+                offset[k] = sign * (max(dist, 0.0) + gap * (1 + 0.8 * tier))
+                a = p1 + offset
+                b = a + unit * float((p2 - p1) @ unit)
+                text = item.label or param_label(item.param, _fmt(value), value, item.param_value)
+                out.append(
+                    {
+                        **base,
+                        "kind": "linear",
+                        "name": name,
+                        "value": round(value, 4),
+                        "text": text,
+                        "p1": [round(float(v), 4) for v in p1],
+                        "p2": [round(float(v), 4) for v in p2],
+                        "a": [round(float(v), 4) for v in a],
+                        "b": [round(float(v), 4) for v in b],
+                    }
+                )
+            else:
+                point, dia, axis_vec = _round_feature(item)
+                axis_vec = np.asarray(axis_vec, dtype=float)
+                axis_vec = axis_vec / np.linalg.norm(axis_vec)
+                centres = [point] + [_vec(c) for c in item.centers]
+                out.append(
+                    {
+                        **base,
+                        "kind": "diameter",
+                        "name": item.name or f"dia_{index}",
+                        "value": round(dia, 4),
+                        "text": _diameter_text(item, dia),
+                        "centers": [[round(float(v), 4) for v in c] for c in centres],
+                        "axis": [round(float(v), 6) for v in axis_vec],
+                        "diameter": round(dia, 4),
+                    }
+                )
+        except (ValueError, TypeError, AttributeError, KeyError):
+            continue
+    return out
+
+
+def _place_one(sheet: Sheet, item, centre, index: int) -> DimRecord:
+    place = place_linear if isinstance(item, Linear) else place_diameter
+    record = place(sheet, item, centre, index)
+    if record.status == "skipped" and item.param and not item.label:
+        # The "name = value" label is longer: try the plain value before giving up.
+        retry = place(sheet, replace(item, param=None, param_value=None), centre, index)
+        if retry.status != "skipped":
+            retry.reason = f"no room for the name {item.param!r}: value only"
+            record = retry
+    record.param = item.param
+    return record
+
+
+def _place_critical(sheet: Sheet, critical: list, centre) -> list[DimRecord]:
+    """Place the critical dimensions in list order; the first ones get the best places.
+
+    If some find no place (longer "name = value" labels take more room), try again with
+    those first, up to 3 orders, and keep the order that draws the most.
+    """
+    start = sheet.snapshot()
+    order = list(range(len(critical)))
+    best: tuple[int, dict[int, DimRecord], dict] | None = None
+    for _ in range(3):
+        sheet.restore(start)
+        records = {i: _place_one(sheet, critical[i], centre, i) for i in order}
+        skipped = [i for i in order if records[i].status == "skipped"]
+        drawn = len(order) - len(skipped)
+        if best is None or drawn > best[0]:
+            best = (drawn, records, sheet.snapshot())
+        if not skipped:
+            break
+        order = skipped + [i for i in order if i not in skipped]
+    assert best is not None
+    sheet.restore(best[2])
+    return [best[1][i] for i in range(len(critical))]
 
 
 def overall_dims(part: str, shape) -> list[Linear]:
@@ -942,14 +1117,18 @@ def make_drawing(
         if label is not None:
             annotations.append(label)
 
-    records: list[DimRecord] = []
     critical = [it for it in items if it.part == part]
-    for i, item in enumerate(critical):
-        if isinstance(item, Linear):
-            records.append(place_linear(sheet, item, centre, i))
-        elif isinstance(item, Diameter):
-            records.append(place_diameter(sheet, item, centre, i))
+    records = _place_critical(sheet, critical, centre)
+    # An overall dimension that a critical one already shows (e.g. "length = 80") is left out.
+    covered = set()
+    for item, record in zip(critical, records, strict=True):
+        if isinstance(item, Linear) and record.status == "drawn":
+            _, _, _, axis, value = _linear_record(item, 0)
+            covered.add((axis, round(value, 2)))
     for item in overall_dims(part, shape):
+        _, _, _, axis, value = _linear_record(item, 0)
+        if (axis, round(value, 2)) in covered:
+            continue
         record = place_linear(sheet, item, centre, len(records))
         record.kind = "overall"
         records.append(record)

@@ -199,12 +199,16 @@ can resize:
   orientation per part with the automatic suggestion and its reason; incompatible combinations
   are flagged), parameter sliders with **Rebuild**, the status (checks, iteration, mass),
   pending change requests, **Apply changes with Claude**, **Copy cmd for VS Code** and the
-  downloads (STL, STEP, SVG, zip).
+  downloads (STL, STEP, SVG, zip). A small tag next to a parameter means it has a dimension
+  line in the viewer; hovering the parameter highlights that line.
 - **Viewer** (right): the same three-cad-viewer as OCP CAD Viewer in VS Code, with its measure
   tools (**Measure**: distance and angle between two faces, edges or vertices; **Properties**:
   one element). Design view (parts as assembled, ghosted refs) or print view (print
   orientation on the printer's bed with the build volume, overhangs in red), clipping, and a
-  permanent bounding-box overlay per part. Tabs show the technical drawing (zoom with the
+  permanent bounding-box overlay per part. **Dims** (design view) draws the model's critical
+  dimensions with the parameter that sets them ("width = 50"; "34 (gap)" when the parameter
+  only drives the length); click a label to jump to its slider. With Dims off, hovering a
+  parameter still shows its line. Tabs show the technical drawing (zoom with the
   wheel, drag to pan) and the renders. The Claude run log opens at the bottom.
 
 Light or dark follows the system setting. The API has interactive docs at

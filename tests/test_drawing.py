@@ -125,3 +125,68 @@ def test_linear_measures_along_the_axis():
     item = dwg.Linear("body", (0, 0, 0), (10, 3, 0), axis="X")
     _, _, _, axis, value = dwg._linear_record(item, 0)
     assert (axis, value) == ("X", 10.0)
+
+
+# --- parameter names (D-052) ---------------------------------------------------------------
+
+
+def test_param_label():
+    assert dwg.param_label(None, "30", 30.0, None) == "30"
+    assert dwg.param_label("width", "30", 30.0, 30.0) == "width = 30"
+    # The parameter only drives this dimension (gap + clearance): measured value first.
+    assert dwg.param_label("gap", "34", 34.0, 30.0) == "34 (gap)"
+    assert dwg.param_label("screw", "Ø4.65", 4.65, None) == "Ø4.65 (screw)"
+
+
+def test_drawing_labels_dims_with_their_parameter(tmp_path: Path):
+    plate = plate_with_holes()
+    items = [
+        *dwg.holes("body", plate, param="screw"),
+        dwg.Linear("body", (-40, -25, 0), (40, -25, 0), axis="X", param="length", param_value=80.0),
+    ]
+    result = draw(plate, items, tmp_path)
+    by_name = {d.name: d for d in result.dims}
+    assert by_name["hole_d4_5"].label == "4× Ø4.5 (screw)"
+    length = next(d for d in result.dims if d.param == "length")
+    assert (length.status, length.label) == ("drawn", "length = 80")
+    # The overall X dimension is the same line: drawn once, with the name.
+    assert "overall_x" not in by_name and {"overall_y", "overall_z"} <= set(by_name)
+
+
+def test_long_param_label_falls_back_to_the_value(tmp_path: Path, monkeypatch):
+    plate = plate_with_holes()
+    item = dwg.Linear("body", (-30, -15, 5), (30, -15, 5), name="spacing", param="hole_spacing")
+    real = dwg.place_linear
+
+    def no_room_for_names(sheet, it, centre, index):
+        if it.param:  # pretend the long label never fits
+            return dwg.DimRecord(it.name, "linear", it.part, "x", None, "skipped", "no free place")
+        return real(sheet, it, centre, index)
+
+    monkeypatch.setattr(dwg, "place_linear", no_room_for_names)
+    (record,) = [d for d in draw(plate, [item], tmp_path).dims if d.name == "spacing"]
+    assert (record.status, record.label, record.param) == ("drawn", "60", "hole_spacing")
+    assert "value only" in record.reason
+
+
+def test_scene_dims_lie_beside_the_part():
+    plate = plate_with_holes()  # 80 × 50 × 5, z 0..5
+    items = [
+        dwg.Linear("body", (-30, -15, 5), (30, -15, 5), axis="X", param="spacing"),
+        dwg.Linear("body", (40, -25, 0), (40, -25, 5), axis="Z", param="thickness", param_value=5),
+        *dwg.holes("body", plate, param="screw"),
+        dwg.Linear("body", (0, 0, 0), (10, 10, 0), name="diagonal"),  # unresolvable: left out
+    ]
+    dims = {d["name"]: d for d in dwg.scene_dims(items, {"body": plate})}
+    assert set(dims) == {"dim_0", "dim_1", "hole_d4_5"}
+    spacing = dims["dim_0"]
+    # Out of the plate's wide side (Y), in its top plane: not up along the thin Z.
+    assert spacing["a"][2] == pytest.approx(5) and spacing["a"][1] < -25
+    assert spacing["b"][0] - spacing["a"][0] == pytest.approx(60)
+    assert spacing["text"] == "60 (spacing)" and spacing["param"] == "spacing"
+    thickness = dims["dim_1"]
+    assert thickness["text"] == "thickness = 5"
+    assert thickness["b"][2] - thickness["a"][2] == pytest.approx(5)
+    holes = dims["hole_d4_5"]
+    assert holes["kind"] == "diameter" and len(holes["centers"]) == 4
+    assert holes["diameter"] == pytest.approx(4.5) and holes["text"] == "4× Ø4.5 (screw)"

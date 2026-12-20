@@ -1,13 +1,15 @@
 // Right pane (spec §13.2): view toggles, the 3D viewer with a permanent bbox overlay, the
 // drawing and renders tabs, and the run log drawer.
-import { Box, Crosshair, Image, Layers, Loader2, Ruler, Scissors, SquareDashed, Triangle, FileImage, Info } from "lucide-react";
+import { Box, Crosshair, Image, Layers, Loader2, Ruler, Scissors, SquareDashed, Tag, Triangle, FileImage, Info } from "lucide-react";
 import { useCallback, useState } from "react";
 import { fmtSize } from "@/lib/utils";
+import { useDims } from "@/dims";
 import { useStore } from "@/store";
 import { useViewerPrefs } from "@/viewerPrefs";
 import { Button } from "../ui/button";
 import { Tip } from "../ui/tooltip";
 import { CadViewer, type ViewerHandle } from "./CadViewer";
+import { DimOverlay } from "./DimOverlay";
 import { DrawingView, Empty } from "./DrawingView";
 import { RendersView } from "./RendersView";
 import { RunLog } from "./RunLog";
@@ -23,6 +25,8 @@ export function ViewerPane() {
   const onStatus = useCallback((s: string, m?: string) => setStatus({ s, m }), []);
   const hasRefs = (detail?.inputs.refs.length ?? 0) > 0;
   const build = slug ? builds[slug] : undefined;
+  const dims = useDims();
+  const named = dims.slug === slug ? dims.dims.filter((d) => d.param).length : 0;
 
   return (
     <div className="flex h-full flex-col">
@@ -53,6 +57,9 @@ export function ViewerPane() {
             </Tip>
             <Tip content={hasRefs ? "Ghosted reference geometry (design view)" : "No reference files in input/refs"}>
               <Button size="sm" variant="toggle" on={prefs.refs && hasRefs} disabled={!hasRefs || prefs.mode !== "design"} onClick={() => prefs.set({ refs: !prefs.refs })}><Layers /> Refs</Button>
+            </Tip>
+            <Tip content={dims.slug === slug && dims.dims.length ? `Dimension lines from critical_dims() with their parameter names (${named} named, design view). Hover a parameter to see its line, click a label to edit it.` : "No dimension lines: model.py has no critical_dims() (rebuild after adding them)"}>
+              <Button size="sm" variant="toggle" on={prefs.dims} disabled={prefs.mode !== "design" || !(dims.slug === slug && dims.dims.length)} onClick={() => prefs.set({ dims: !prefs.dims })}><Tag /> Dims</Button>
             </Tip>
             <Tip content="Clipping planes (opens the viewer's Clip tab)">
               <Button size="sm" variant="toggle" on={tab === "clip"} onClick={() => handle?.setClip(tab !== "clip")}><Scissors /> Clip</Button>
@@ -97,6 +104,7 @@ export function ViewerPane() {
                   {status.s === "loading" ? "Loading model…" : status.s === "empty" ? "No model yet: build the project (Rebuild) or let Claude generate it." : `Viewer error: ${status.m}`}
                 </div>
               )}
+              <DimOverlay handle={handle} slug={slug} active={status.s === "ready" && prefs.tab === "3d" && prefs.mode === "design"} showAll={prefs.dims} />
               {status.s === "ready" && <BBoxOverlay />}
             </div>
             {prefs.tab === "drawing" && <DrawingView />}

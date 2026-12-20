@@ -46,19 +46,25 @@ def measures(p: Params, parts: dict[str, Part]) -> dict[str, float]:
 
 
 def critical_dims(p: Params, parts: dict[str, Part]) -> list:
-    """Hole callout and the hole pattern (R1-R3), on the top face."""
+    """Hole callout and the hole pattern (R1-R3), on the top face; `param` names the
+    parameter each dimension shows (drawing labels, web viewer)."""
     plate = parts["plate"]
     pts = sorted(tuple(h["point"][:2]) for h in find_holes(plate))
     (x0, y0), (x1, y1) = pts[0], pts[-1]
     z = p.thickness
+    lx, ly = p.length / 2, p.width / 2
     return [
-        *dwg.holes("plate", plate),
+        *dwg.holes("plate", plate, param="screw"),
         dwg.Linear(
             "plate", (x0, y0, z), (x1, y0, z), axis="X", name="hole_spacing_x", requirement="R2"
         ),
         dwg.Linear(
             "plate", (x0, y0, z), (x0, y1, z), axis="Y", name="hole_spacing_y", requirement="R3"
         ),
+        dwg.Linear("plate", (-lx, y0, z), (x0, y0, z), axis="X", param="hole_inset"),
+        dwg.Linear("plate", (-lx, -ly, 0), (lx, -ly, 0), axis="X", param="length"),
+        dwg.Linear("plate", (lx, -ly, 0), (lx, ly, 0), axis="Y", param="width"),
+        dwg.Linear("plate", (lx, -ly, 0), (lx, -ly, z), axis="Z", param="thickness"),
     ]
 
 

@@ -34,7 +34,7 @@ happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-ev
 | D-024 | Requirement checks and `measures()` | M2 |  |
 | D-025 | Print orientation and printer selection, M2 version | M2 | extended by D-028 |
 | D-026 | Outputs: renders, scene, checks | M2 |  |
-| D-027 | Drawings: build123d projection + drafting helpers | M3 | both libraries locked: D-049 |
+| D-027 | Drawings: build123d projection + drafting helpers | M3 | both libraries locked: D-049; parameter names: D-052 |
 | D-028 | Print orientation, M3 version | M3 |  |
 | D-029 | Strength hand calculations | M3 |  |
 | D-030 | M3 golden examples | M3 |  |
@@ -49,7 +49,7 @@ happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-ev
 | D-039 | Local-only guards without login | M6 |  |
 | D-040 | Live sync | M6 | build output held until a server build ends: D-046 |
 | D-041 | Web frontend: stack and structure | M7 | CI frontend check: D-046 |
-| D-042 | Viewer integration | M7 |  |
+| D-042 | Viewer integration | M7 | dimension overlay: D-052 |
 | D-043 | `cad serve` options, stale-build hint, emptied YAML maps | M7 |  |
 | D-044 | `cad toolchain upgrade` with rollback; upgrade dry run | M8 |  |
 | D-045 | Guard hook: bypass review | M8 |  |
@@ -59,6 +59,7 @@ happened, and the newer entry wins. Evidence (screenshots, logs): `setup/m<n>-ev
 | D-049 | Drawing libraries in the locked toolchain; copyable run log | M8 |  |
 | D-050 | Failed builds blanked the web UI; error boundaries | M8 |  |
 | D-051 | Upgrade build123d-mcp 0.3.92 → 0.3.93 | M8 |  |
+| D-052 | Parameter names on drawings and in the 3D viewer | M8 |  |
 
 ## D-001 Interview decisions (2026-12-18)
 Context: Requirements interview with the owner before implementation.
@@ -1186,3 +1187,44 @@ sandbox import fix. The vendored `b123d-modeling` and `b123d-repair` skills gain
 `toolchain/docs/build123d-mcp-0.3.93/`.
 Consequences: Running sessions keep the old MCP server process until Claude Code restarts.
 build123d 0.15 itself stays blocked by bd_warehouse 0.4.0 (`build123d<0.14`).
+
+## D-052 Parameter names on drawings and in the 3D viewer (2026-12-20)
+Context: The owner asked to see which named parameter belongs to which line, and chose
+options A (names on the drawing) and B (named dimension lines in the 3D viewer) of three; C
+(rebuild with a nudged value and colour the faces that move) was left for later.
+Decision:
+- One source: `critical_dims()` in model.py. `Linear` and `Diameter` (and `holes()`) take
+  `param="<Params field>"`. The build checks the name (unknown → warning, the dimension stays
+  without it) and fills in the parameter's value.
+- Label: "width = 50" when the measured length equals the parameter (±0.005 mm), "34 (gap)"
+  when the parameter only drives it (gap plus clearance), "Ø4.65 (screw)" for a string
+  parameter. The measured value is always what is shown.
+- Drawing: a longer label that finds no room falls back to the plain value (reason in the
+  report). If dimensions are skipped, placement is retried with them first (up to 3 orders;
+  the order that draws the most wins): longer labels had pushed the shelf bracket's gusset
+  off the sheet. An overall dimension that a critical one already shows is not drawn twice.
+- Viewer: the build writes `output/viewer/dims.json` (`drawing.scene_dims()`, design
+  coordinates) before `scene.json`. A linear dimension's line lies outside the part's
+  bounding box on the side nearest its points, never out along a thin direction (a plate's
+  thickness) while a wide one is left; further lines on that side step outwards. Holes: centres,
+  axis, diameter.
+- `DimOverlay` draws them as SVG over the three-cad-viewer canvas, projected with the
+  viewer's camera matrices and redrawn only when the camera or the canvas moved (a
+  requestAnimationFrame check). Not three.js objects: three-cad-viewer bundles its own
+  three.js, and objects from a second copy in its scene are fragile; SVG labels also stay
+  sharp and clickable. Named lines blue, others grey; labels are kept on the canvas and moved
+  apart when they overlap.
+- Interaction: **Dims** toggle (design view, saved with the viewer settings). Hovering a
+  parameter row highlights its line in orange and fades the rest, also with Dims off (then
+  only that line shows). Hovering a label highlights the row; clicking it scrolls to the
+  slider and focuses it. A tag icon marks parameters that have a line.
+- The golden examples name their dimensions (mounting plate: length, width, thickness,
+  hole_inset, screw; box: length, width, height, wall, floor, lip_height; bracket:
+  arm_length, width, arm_thickness, plate_thickness, gusset, screw_spacing; adapter:
+  sleeve_height). CLAUDE.md §4, `cad-new` and `cad-review` ask for `param=` on every length
+  parameter.
+Consequences: Existing projects show their dimensions without names until their
+`critical_dims()` gets `param=` (a model change, so an iteration). Lines are drawn on top of
+the model, also where the part hides them, as in most CAD annotation views. Print view shows
+no lines (dims are in design coordinates). Tests: label rules, fallback, placement,
+unknown parameter, golden `dims.json`, and the smoke test hovers `thickness`.

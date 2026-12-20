@@ -11,10 +11,12 @@ export interface ViewerPrefs {
   refs: boolean;
   hiddenRefs: string[];
   tab: ViewerTab;
+  /** Dimension lines with parameter names (design view, D-052). */
+  dims: boolean;
 }
 
 const KEY = "cad.viewerPrefs";
-const defaults: ViewerPrefs = { mode: "design", bed: true, overhangs: true, refs: true, hiddenRefs: [], tab: "3d" };
+const defaults: ViewerPrefs = { mode: "design", bed: true, overhangs: true, refs: true, hiddenRefs: [], tab: "3d", dims: true };
 
 let state: ViewerPrefs = (() => {
   try {

@@ -57,8 +57,10 @@ in N or a mass in kg → N with g = 9.81, plus where it acts).
    - `print.orientation: {<part>: auto}` unless the owner asked for something specific.
 4. Replace the placeholder `model.py`: module docstring (`"""<Name> — <purpose>. Units: mm."""`
    plus design coordinates: where the wall/floor is, which axis points where), `Params`,
-   `build()`, `measures()` for the checks, `critical_dims()` for fit and hole dimensions,
-   `analysis()` for load requirements. Copy patterns from `examples/*/model.py`. Check
+   `build()`, `measures()` for the checks, `critical_dims()` for fit and hole dimensions and
+   one dimension per length parameter, each with `param="<field>"` (the owner sees in the web
+   viewer which line a slider moves; `examples/mounting-plate`), `analysis()` for load
+   requirements. Copy patterns from `examples/*/model.py`. Check
    unfamiliar build123d calls with the `build123d-reference` skill.
 
 ## 4. Run the feedback loop

@@ -10,12 +10,36 @@
 import { useEffect, useRef, useState } from "react";
 import { Display, Viewer, type Shapes, type VisibilityState } from "three-cad-viewer";
 import "three-cad-viewer/css";
+import { setDims } from "@/dims";
+import { fileUrl } from "@/lib/api";
+import type { SceneDim } from "@/lib/types";
 import type { ViewMode } from "@/viewerPrefs";
+
+/** Camera state for overlays: column-major view-projection matrix and the canvas rect. */
+export interface Projection {
+  matrix: number[];
+  rect: DOMRect;
+  key: string;
+}
 
 export interface ViewerHandle {
   setTool: (name: "distance" | "properties", on: boolean) => void;
   setClip: (on: boolean) => void;
   setView: (dir: string) => void;
+  /** The current camera, for the dimension overlay; null before the first render. */
+  projection: () => Projection | null;
+}
+
+function multiply(a: ArrayLike<number>, b: ArrayLike<number>): number[] {
+  // Column-major 4×4 product a·b (three.js Matrix4.elements layout).
+  const out = new Array<number>(16);
+  for (let c = 0; c < 4; c++)
+    for (let r = 0; r < 4; r++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) sum += a[k * 4 + r] * b[c * 4 + k];
+      out[c * 4 + r] = sum;
+    }
+  return out;
 }
 
 interface Props {
@@ -117,6 +141,19 @@ export function CadViewer(props: Props) {
         if (viewer.ready) viewer.setActiveTab(on ? "clip" : "tree");
       },
       setView: (dir) => viewer.ready && viewer.setView(dir, true),
+      projection: () => {
+        if (!viewer.ready) return null;
+        const camera = viewer.rendered.camera.getCamera();
+        // The WebGL canvas is the largest canvas (the orientation marker has its own).
+        let canvas: HTMLCanvasElement | null = null;
+        for (const c of Array.from(el.querySelectorAll("canvas")))
+          if (!canvas || c.clientWidth * c.clientHeight > canvas.clientWidth * canvas.clientHeight) canvas = c;
+        if (!canvas) return null;
+        const matrix = multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
+        const rect = canvas.getBoundingClientRect();
+        const key = matrix.map((v) => v.toFixed(5)).join(",") + `|${rect.left},${rect.top},${rect.width},${rect.height}`;
+        return { matrix, rect, key };
+      },
     });
 
     // ViewerState survives clear(): subscribe once.
@@ -165,9 +202,15 @@ export function CadViewer(props: Props) {
           sceneRef.current = null;
           viewerRef.current?.clear();
           renderedRef.current = null;
+          setDims(slug, []);
           props.onStatus("empty");
           return;
         }
+        // Dimension lines with parameter names (D-052); absent before the first build with it.
+        fetch(fileUrl(slug, "output/viewer/dims.json"), { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : { dims: [] }))
+          .then((d: { dims?: SceneDim[] }) => alive && setDims(slug, d.dims ?? []))
+          .catch(() => alive && setDims(slug, []));
         if (!res.ok) throw new Error(`scene: ${res.status}`);
         const text = await res.text();
         if (!alive) return;

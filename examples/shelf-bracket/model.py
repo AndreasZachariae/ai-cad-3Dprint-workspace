@@ -165,6 +165,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             axis="Y",
             view="right",
             name="screw_spacing",
+            param="screw_spacing",
             requirement="R3",
         ),
         dwg.Linear(
@@ -182,6 +183,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             axis="Z",
             view="front",
             name="arm_thickness",
+            param="arm_thickness",
             requirement="R2",
         ),
         dwg.Linear(
@@ -191,6 +193,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             axis="X",
             view="front",
             name="plate_thickness",
+            param="plate_thickness",
             requirement="R2",
         ),
         dwg.Linear(
@@ -200,6 +203,13 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             axis="X",
             view="front",
             name="gusset",
+            param="gusset",
+        ),
+        dwg.Linear(
+            "bracket", (0, p.width / 2, 0), (x_tip, p.width / 2, 0), axis="X", param="arm_length"
+        ),
+        dwg.Linear(
+            "bracket", (x_tip, -p.width / 2, 0), (x_tip, p.width / 2, 0), axis="Y", param="width"
         ),
     ]
 

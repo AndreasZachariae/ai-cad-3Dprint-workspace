@@ -99,6 +99,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="front",
             name="engagement",
             requirement="R4",
+            param="sleeve_height",
         ),
     ]
 

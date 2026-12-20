@@ -111,7 +111,13 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             requirement="R2",
         ),
         dwg.Linear(
-            "box", (p.length / 2, 0, p.height), (ix, 0, p.height), axis="X", view="top", name="wall"
+            "box",
+            (p.length / 2, 0, p.height),
+            (ix, 0, p.height),
+            axis="X",
+            view="top",
+            name="wall",
+            param="wall",
         ),
         dwg.Linear(
             "box",
@@ -120,6 +126,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             axis="Z",
             view="right",
             name="floor",
+            param="floor",
         ),
         dwg.Linear(
             "lid",
@@ -140,7 +147,34 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             requirement="R2",
         ),
         dwg.Linear(
-            "lid", (lx, -ly, lip_z), (lx, -ly, p.height), axis="Z", view="front", name="lip_height"
+            "lid",
+            (lx, -ly, lip_z),
+            (lx, -ly, p.height),
+            axis="Z",
+            view="front",
+            name="lip_height",
+            param="lip_height",
+        ),
+        dwg.Linear(
+            "box",
+            (-p.length / 2, -p.width / 2, 0),
+            (p.length / 2, -p.width / 2, 0),
+            axis="X",
+            param="length",
+        ),
+        dwg.Linear(
+            "box",
+            (p.length / 2, -p.width / 2, 0),
+            (p.length / 2, p.width / 2, 0),
+            axis="Y",
+            param="width",
+        ),
+        dwg.Linear(
+            "box",
+            (p.length / 2, -p.width / 2, 0),
+            (p.length / 2, -p.width / 2, p.height),
+            axis="Z",
+            param="height",
         ),
     ]
 

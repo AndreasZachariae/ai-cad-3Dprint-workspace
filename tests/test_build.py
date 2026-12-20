@@ -294,6 +294,13 @@ def test_golden_example(slug: str, tmp_path: Path):
         assert critical, name
     assert "## Drawings" in project.report_md.read_text()
 
+    # Dimension lines for the web viewer (D-052): every named one is a real parameter.
+    dims = json.loads((project.output_dir / "viewer" / "dims.json").read_text())["dims"]
+    params = json.loads((project.output_dir / "params.json").read_text())
+    names = {p["name"] for p in params["schema"]}
+    named = [d for d in dims if d.get("param")]
+    assert named and {d["param"] for d in named} <= names
+
 
 # --- M3: orientation-sensitive strength, STEP fixture -------------------------------------------
 
@@ -357,3 +364,23 @@ def test_print_view_origin_is_the_front_left_bed_corner(monkeypatch):
     # No fitting printer: the part's own footprint starts at the origin of its slot.
     b = group_b.children[0].bounding_box()
     assert (b.min.X, b.min.Y, b.min.Z) == pytest.approx((180 + tessellate.GAP_MM, 0, 0))
+
+
+def test_unknown_param_in_critical_dims_is_a_warning(workspace: Path):
+    project = new_project("demo").project
+    model = project.dir / "model.py"
+    model.write_text(
+        model.read_text()
+        + """
+
+def critical_dims(p, parts):
+    from cadlib import drawing as dwg
+
+    return [dwg.Linear("body", (0, 0, 0), (0, 0, 1), axis="Z", param="no_such_param")]
+"""
+    )
+    report = build.run_worker(project, "build", render=False)
+    assert report["build"]["status"] == "ok", report["build"]["error"]
+    assert any("unknown parameter 'no_such_param'" in w for w in report["build"]["warnings"])
+    dims = json.loads((project.output_dir / "viewer" / "dims.json").read_text())["dims"]
+    assert dims and dims[0]["param"] is None

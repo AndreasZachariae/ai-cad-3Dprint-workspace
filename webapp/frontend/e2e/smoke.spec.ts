@@ -1,5 +1,5 @@
-// Smoke test (spec §15): open a project, the viewer renders, add a requirement, a failed
-// build is shown without breaking the page.
+// Smoke test (spec §15): open a project, the viewer renders with its dimension lines, add a
+// requirement, a failed build is shown without breaking the page.
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,6 +17,12 @@ test("open a project, the viewer renders, add a requirement", async ({ page }) =
   // The viewer draws the built model: a WebGL canvas and the bbox overlay from report.json.
   await expect(page.getByTestId("cad-viewer").locator("canvas").first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("bbox-overlay")).toContainText("mm");
+
+  // Dimension lines with parameter names (D-052); hovering a parameter highlights its line.
+  const dims = page.getByTestId("dim-overlay");
+  await expect(dims).toContainText("length = 80");
+  await page.locator('[data-param="thickness"]').hover();
+  await expect(dims.getByRole("button", { name: "thickness = 5" })).toHaveClass(/border-orange-500/);
 
   await page.getByRole("button", { name: "Add requirement" }).click();
   await page.getByLabel("Requirement text").fill(text);

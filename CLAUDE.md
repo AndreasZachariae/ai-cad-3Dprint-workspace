@@ -94,7 +94,9 @@ list the blockers and propose options. Do not keep going.
   min, max, step, unit, doc)` for every dimension that matters; `build(p) -> dict[str, Part]`
   in **design orientation** (as assembled). Optional: `measures(p, parts)` (measure the
   geometry, do not echo parameters), `critical_dims(p, parts)` (`cadlib.drawing.Linear`,
-  `Diameter`, `holes`), `analysis(p, parts)` (`cadlib.strength` load cases linked to `load`
+  `Diameter`, `holes`; give `param="<field>"` to every dimension a parameter sets, including
+  the overall sizes: the drawing labels it "width = 50" and the web viewer draws it as a named
+  dimension line, D-052), `analysis(p, parts)` (`cadlib.strength` load cases linked to `load`
   requirements, stress axis in design coordinates). Keep the `if __name__ == "__main__"` block.
 - Units: **mm, N, degrees**. No magic numbers in `build()`: derive from `Params`,
   `cadlib.config.print_rules()` (walls, clearances, overhang, chamfer) and `cadlib.hardware`

@@ -39,7 +39,8 @@ Project: $ARGUMENTS
   head/nut/insert sizes from `cadlib.hardware`, assembly order (can it be screwed and
   printed?), tolerance stack in assemblies.
 - **Model quality**: magic numbers in `build()`, param ranges that produce invalid geometry,
-  `measures()` that echo params instead of measuring, missing `critical_dims`.
+  `measures()` that echo params instead of measuring, missing `critical_dims`, length
+  parameters without a `param=` dimension (the owner cannot see what their slider moves).
 - **Simplify, cost, time**: mass, material use, height (print time grows with height and
   layer count), supports to avoid, features with no requirement behind them.
 

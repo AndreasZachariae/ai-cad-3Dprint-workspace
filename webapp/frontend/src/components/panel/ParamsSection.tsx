@@ -1,7 +1,9 @@
 // Parameters (spec §13.3): sliders/number inputs from params.json → Rebuild runs `cad build`
 // with the overrides saved in project.yaml (no Claude, D-037), progress via SSE.
-import { Hammer, Loader2, RotateCcw } from "lucide-react";
-import { useEffect, useState } from "react";
+// Hovering a parameter shows its dimension line in the 3D viewer (D-052).
+import { Hammer, Loader2, RotateCcw, Tag } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { setHoverParam, useDims } from "@/dims";
 import { api } from "@/lib/api";
 import type { ParamSpec } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -17,6 +19,8 @@ const STAGES = ["load", "build", "analysis", "analyze", "export", "drawings", "s
 
 export function ParamsSection() {
   const { detail, act, builds, reloadDetail, run } = useStore();
+  const dims = useDims();
+  const dimParams = new Set(dims.slug === detail?.slug ? dims.dims.map((d) => d.param).filter(Boolean) : []);
   const schema = detail?.params?.schema ?? [];
   const [values, setValues] = useState<Record<string, Value>>({});
   const key = JSON.stringify(schema.map((s) => [s.name, s.value]));
@@ -62,9 +66,11 @@ export function ParamsSection() {
       }
     >
       {schema.length === 0 && <p className="text-xs text-muted-foreground">No parameters yet: build the project first.</p>}
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1" onMouseLeave={() => setHoverParam(null)}>
         {schema.map((s) => (
-          <ParamRow key={s.name} spec={s} value={values[s.name] ?? s.value} overridden={s.name in overrides} onChange={(v) => setValues({ ...values, [s.name]: v })} />
+          <Hoverable key={s.name} name={s.name} slug={detail.slug}>
+            <ParamRow dim={dimParams.has(s.name)} spec={s} value={values[s.name] ?? s.value} overridden={s.name in overrides} onChange={(v) => setValues({ ...values, [s.name]: v })} />
+          </Hoverable>
         ))}
       </div>
       <div className="mt-2 flex items-center gap-2">
@@ -93,11 +99,38 @@ export function ParamsSection() {
   );
 }
 
-function ParamRow({ spec, value, overridden, onChange }: { spec: ParamSpec; value: Value; overridden: boolean; onChange: (v: Value) => void }) {
+/** Row wrapper: hover ↔ dimension line in the viewer, and "jump here" from a label click. */
+function Hoverable({ name, slug, children }: { name: string; slug: string; children: ReactNode }) {
+  const { dims, slug: dimsSlug, hover, focus } = useDims();
+  const ref = useRef<HTMLDivElement>(null);
+  const [flash, setFlash] = useState(false);
+  const hasDim = dimsSlug === slug && dims.some((d) => d.param === name);
+  useEffect(() => {
+    if (focus?.param !== name) return;
+    ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    ref.current?.querySelector<HTMLElement>("input,select,[role=slider]")?.focus();
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 1200);
+    return () => clearTimeout(t);
+  }, [focus, name]);
+  return (
+    <div
+      ref={ref}
+      className={cn("-mx-1 rounded px-1 transition-colors", hover === name && hasDim && "bg-orange-500/10", flash && "bg-orange-500/25")}
+      onMouseEnter={() => setHoverParam(hasDim ? name : null)}
+      data-param={name}
+    >
+      {children}
+    </div>
+  );
+}
+
+function ParamRow({ spec, value, overridden, dim, onChange }: { spec: ParamSpec; value: Value; overridden: boolean; dim: boolean; onChange: (v: Value) => void }) {
   const label = (
-    <Tip content={`${spec.doc || spec.name}\ndefault ${String(spec.default)}${spec.unit ? ` ${spec.unit}` : ""}${spec.min !== null ? ` · ${spec.min}…${spec.max}` : ""}`}>
-      <span className={cn("w-[42%] shrink-0 cursor-default truncate font-mono text-[11px]", overridden && "text-primary")}>
-        {spec.name}
+    <Tip content={`${spec.doc || spec.name}\ndefault ${String(spec.default)}${spec.unit ? ` ${spec.unit}` : ""}${spec.min !== null ? ` · ${spec.min}…${spec.max}` : ""}${dim ? "\nShown as a dimension line in the 3D viewer: hover to highlight it" : ""}`}>
+      <span className={cn("flex w-[42%] shrink-0 cursor-default items-center gap-1 font-mono text-[11px]", overridden && "text-primary")}>
+        <span className="truncate">{spec.name}</span>
+        {dim && <Tag className="size-2.5 shrink-0 text-primary/60" aria-label="has a dimension line" />}
       </span>
     </Tip>
   );
