@@ -138,10 +138,12 @@ def measures(p: Params, parts: dict[str, Part]) -> dict[str, float]:
 
 
 def critical_dims(p: Params, parts: dict[str, Part]) -> list:
+    """Fit dimensions (R1, R3, R4, R6) and one line per length parameter; `param` names the
+    parameter that sets each line (drawing labels and the web viewer, D-052)."""
     g = _geometry(p)
     half = p.clip_width / 2
     return [
-        *dwg.holes("clip", parts["clip"]),
+        *dwg.holes("clip", parts["clip"], param="screw"),
         dwg.Linear(
             "clip",
             (-g["r_in"], -half, 0),
@@ -150,6 +152,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="front",
             name="channel_width",
             requirement="R1",
+            param="cable_diameter",
         ),
         dwg.Linear(
             "clip",
@@ -159,6 +162,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="front",
             name="channel_height",
             requirement="R3",
+            param="grip",
         ),
         dwg.Linear(
             "clip",
@@ -168,6 +172,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="top",
             name="screw_offset",
             requirement="R4",
+            param="head_gap",
         ),
         *(
             [
@@ -183,6 +188,33 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             ]
             if p.cable_count > 1
             else []
+        ),
+        dwg.Linear(
+            "clip", (g["x_max"], -half, 0), (g["x_max"], half, 0), axis="Y", param="clip_width"
+        ),
+        dwg.Linear(
+            "clip",
+            (0, -half, g["channel_h"]),
+            (0, -half, g["top"]),
+            axis="Z",
+            view="right",
+            name="arch_wall",
+            param="arch_wall",
+        ),
+        dwg.Linear(
+            "clip",
+            (g["x_max"], -half, 0),
+            (g["x_max"], -half, p.flange_thickness),
+            axis="Z",
+            param="flange_thickness",
+        ),
+        dwg.Linear(
+            "clip",
+            (g["x_min"], -half, 0),
+            (-g["r_out"], -half, 0),
+            axis="X",
+            name="tab",
+            param="tab_length",
         ),
     ]
 

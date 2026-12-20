@@ -2,6 +2,14 @@
 
 One entry per iteration (newest first).
 
+## iter 3 — 2026-12-21 — Parameter names on the drawing and in the 3D viewer
+
+2 rounds · checks 10 ✔ 1 ⚠ 0 ✖ · requirements 7 met, 0 violated, 0 unverifiable, 4 proposed.
+Requests: `requests/2026-12-21T0014-add-parameter-names-to-the-critical.md` (done)
+
+- critical_dims() gives each dimension its parameter (D-052); 4 new lines: clip_width, arch_wall, flange_thickness, tab_length
+- Derived lines show the measured value with the driving parameter, e.g. 6.4 (cable_diameter); no geometry change
+
 ## iter 2 — 2026-12-18 — Two cables side by side, still one screw
 
 1 round · checks 10 ✔ 1 ⚠ 0 ✖ · requirements 7 met, 0 violated, 0 unverifiable, 4 proposed.
