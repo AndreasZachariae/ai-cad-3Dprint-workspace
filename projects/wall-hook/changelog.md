@@ -2,6 +2,14 @@
 
 One entry per iteration (newest first).
 
+## iter 3 — 2026-12-21 — Parameter names on the drawing and in the 3D viewer
+
+2 rounds · checks 9 ✔ 1 ⚠ 0 ✖ · requirements 7 met, 0 violated, 0 unverifiable, 3 proposed.
+Requests: `requests/2026-12-21T0014-add-parameter-names-to-the-critical.md` (done)
+
+- critical_dims() gives each dimension its parameter (D-052); 6 new lines: top_margin, width, plate_height, plate_thickness, lip_thickness, gusset
+- Screw heights stay unnamed (several parameters); no geometry change
+
 ## iter 2 — 2026-12-18 — Up to 3 kg: thicker arm and plate
 
 1 round · checks 9 ✔ 1 ⚠ 0 ✖ · requirements 7 met, 0 violated, 0 unverifiable, 3 proposed.

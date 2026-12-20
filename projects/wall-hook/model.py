@@ -145,11 +145,15 @@ def analysis(p: Params, parts: dict[str, Part]) -> list:
 
 
 def critical_dims(p: Params, parts: dict[str, Part]) -> list:
+    """Requirement dimensions (R1-R4) and one line per length parameter; `param` names the
+    parameter that sets each line (drawing labels and the web viewer, D-052). The screw
+    heights depend on several parameters and stay unnamed."""
     z = _levels(p)
     y = -p.width / 2
     t = p.plate_thickness
+    x_lip = p.reach + p.lip_thickness
     return [
-        *dwg.holes("hook", parts["hook"]),
+        *dwg.holes("hook", parts["hook"], param="screw"),
         dwg.Linear(
             "hook",
             (0, y, z["arm_top"]),
@@ -158,6 +162,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="front",
             name="seat_reach",
             requirement="R3",
+            param="reach",
         ),
         dwg.Linear(
             "hook",
@@ -167,6 +172,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="front",
             name="lip_height",
             requirement="R4",
+            param="lip_height",
         ),
         dwg.Linear(
             "hook",
@@ -176,6 +182,7 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="front",
             name="arm_thickness",
             requirement="R1",
+            param="arm_thickness",
         ),
         dwg.Linear(
             "hook",
@@ -194,6 +201,45 @@ def critical_dims(p: Params, parts: dict[str, Part]) -> list:
             view="right",
             name="screw_spacing",
             requirement="R2",
+        ),
+        dwg.Linear(
+            "hook",
+            (t, 0, z["upper_screw"]),
+            (t, 0, p.plate_height),
+            axis="Z",
+            view="right",
+            param="top_margin",
+        ),
+        dwg.Linear("hook", (0, y, 0), (0, -y, 0), axis="Y", param="width"),
+        dwg.Linear("hook", (0, y, 0), (0, y, p.plate_height), axis="Z", param="plate_height"),
+        dwg.Linear(
+            "hook",
+            (0, y, p.plate_height),
+            (t, y, p.plate_height),
+            axis="X",
+            view="top",
+            param="plate_thickness",
+        ),
+        dwg.Linear(
+            "hook",
+            (p.reach, y, z["lip_top"]),
+            (x_lip, y, z["lip_top"]),
+            axis="X",
+            view="top",
+            param="lip_thickness",
+        ),
+        *(
+            [
+                dwg.Linear(
+                    "hook",
+                    (t, y, z["arm_top"]),
+                    (t, y, z["arm_top"] + p.gusset),
+                    axis="Z",
+                    param="gusset",
+                )
+            ]
+            if p.gusset > 0
+            else []
         ),
     ]
 
