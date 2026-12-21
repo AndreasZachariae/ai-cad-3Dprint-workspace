@@ -1,7 +1,8 @@
 """Iterations: `changelog.md` entries and the commit message (spec §3, §10.3, M4 task 4).
 
 One iteration = one feedback loop (up to 5 build rounds) started by `/cad-new` or
-`/cad-apply`, ending in exactly one git commit. `cad changelog` writes the iteration's
+`/cad-apply`, ending in at most one git commit (only for a project git tracks: the
+`example-*` projects; the others are gitignored, D-053). `cad changelog` writes the iteration's
 entry at the top of `changelog.md` and prints the commit message:
 
     <slug>: iter <n> — <summary>          (all checks resolved)

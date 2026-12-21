@@ -43,7 +43,7 @@ the date and result in the lock file. Report what failed (example, metric, expec
 
 `cad toolchain outdated` lists the locked and the latest stable version of every component
 (network, changes nothing). A newer release is usable only if all components accept it
-together; say which constraint blocks it if you know (`setup/decisions.md`, D-011).
+together; say which constraint blocks it if you know (`docs/decisions.md`, D-011).
 
 ## upgrade
 
@@ -63,7 +63,7 @@ Only when the owner asked for an upgrade in this conversation (spec §7.3).
    rollback incomplete (the snapshot path is printed: report it, change nothing else).
 4. On a rejection, report the step and the quoted reason (for `uv lock` it names the
    conflicting requirement). Do not edit pins by hand to get around it.
-5. After a real upgrade: log it in `setup/decisions.md` (versions, what the golden run said,
+5. After a real upgrade: log it in `docs/decisions.md` (versions, what the golden run said,
    anything the docs diff shows that matters for modeling), tell the owner to rebuild the
    container if the OCP CAD Viewer pin moved, and commit only if asked, as
    `toolchain: upgrade <summary>` (the command prints it).

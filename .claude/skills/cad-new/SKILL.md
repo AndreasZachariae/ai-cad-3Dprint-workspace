@@ -1,6 +1,6 @@
 ---
 name: cad-new
-description: Create a new CAD project in projects/<slug>/ from a description in the chat and the files in inbox/, write its requirements, then model it with the feedback loop (max 5 rounds) and commit iteration 1. Use whenever the owner asks for a new part, model, design or project, in any wording ("make me a cable clip", "create a new model of ...", "I need a holder for ...", "design a ..."), and no project for it exists yet.
+description: Create a new CAD project in projects/<slug>/ from a description in the chat and the files in inbox/, write its requirements, then model it with the feedback loop (max 5 rounds) and record iteration 1 in changelog.md. Use whenever the owner asks for a new part, model, design or project, in any wording ("make me a cable clip", "create a new model of ...", "I need a holder for ...", "design a ..."), and no project for it exists yet.
 argument-hint: <name or description of the part>
 ---
 
@@ -80,8 +80,11 @@ Then run `ruff format projects/<slug>/model.py` and `ruff check --fix projects/<
 1. `cad changelog <slug> --summary "<what was made>" --rounds <N> --note "<key decision>" ...`
    (`--wip` after 5 rounds without success). If it refuses, fix what it names (usually:
    rebuild after the last edit) — do not use `--force` to skip a real problem.
-2. `git status --short projects/<slug>` — only text files should show (no images, STEP, STL).
-3. `git add projects/<slug>` and `git commit -m "<message printed by cad changelog>"`.
+2. Commit only if git tracks the project. Projects are gitignored (they stay on the owner's
+   machine) except `projects/example-*`: `git check-ignore -q projects/<slug>` succeeds →
+   no commit, say so in the reply. Otherwise: `git status --short projects/<slug>` (only text
+   files should show), `git add projects/<slug>` and
+   `git commit -m "<message printed by cad changelog>"`.
 4. Reply to the owner (CLAUDE.md section 3 step 7): what was built, key dimensions, material /
    printer / orientation and why, mass, requirement table (met / violated / unverifiable),
    the `source: claude` requirements to confirm, warnings left and why, and the next step
@@ -94,5 +97,5 @@ Then run `ruff format projects/<slug>/model.py` and `ruff check --fix projects/<
 - The build keeps failing on the same error after two rounds: simplify the feature (e.g. a
   chamfer instead of a fillet), check the API in the offline docs, or use build123d-mcp to
   build the feature step by step. Note it in the changelog.
-- 5 rounds used: stop, commit as `--wip`, list the blockers with options for the owner.
+- 5 rounds used: stop, `cad changelog --wip` (and commit if tracked), list the blockers with options for the owner.
 - Never push, never delete project folders, never edit input files.

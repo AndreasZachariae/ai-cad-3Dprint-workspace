@@ -5,7 +5,7 @@
 # Derived from the Anthropic reference devcontainer
 # (anthropics/claude-code/.devcontainer @ d945a61), minus the firewall.
 
-# uv is copied from its official image, pinned (see setup/decisions.md).
+# uv is copied from its official image, pinned (see docs/decisions.md).
 FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM mcr.microsoft.com/devcontainers/python:3.12-bookworm

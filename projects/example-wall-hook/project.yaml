@@ -1,0 +1,84 @@
+# Project metadata, print settings and structured requirements (spec §8.2).
+# Edited by the owner, Claude and the web UI. Validated by `cad build`.
+schema_version: 1
+name: "Wall hook (example)"
+slug: example-wall-hook
+created: 2026-12-18
+status: in-progress      # draft | in-progress | done | archived
+purpose: "Hook screwed to a wall with two screws. A bag of up to 3 kg hangs by its 40 mm strap on the
+  arm, about 80 mm from the wall; a lip at the tip keeps the strap on."
+print:
+  printer: auto          # auto | a1-mini | x1c | h2s   (config/printers.yaml)
+  material: PLA        # PLA | PETG | ASA/ABS        (config/materials.yaml)
+  nozzle_mm: 0.4
+  orientation:           # per part: auto | as-modeled | face:-Z | rot:[rx,ry,rz]
+    hook: auto
+# Requirement example:
+#   - id: R1
+#     text: Shelf board 16 mm thick must slide in with light friction
+#     kind: fit            # dimension | fit | load | feature | constraint | note
+#     added: 2026-12-18
+#     source: user         # user | claude (proposed, needs the owner's confirmation)
+#     check: {type: clearance, value: "param:slot_width", target_mm: 16.0, clearance_mm: 0.2}
+#     status: open         # open | met | violated | unverifiable | archived
+#     evidence: ""
+requirements:
+  - id: R1
+    text: Holds a bag of about 3 kg (29.4 N) hanging on the arm, with a safety factor of 2
+    kind: load
+    added: 2026-12-18
+    source: user
+    check: {type: load, force_N: 29.4, safety_factor: 2.0}
+    status: open
+    evidence: ""
+  - id: R2
+    text: Two screws into the wall, one above the other
+    kind: feature
+    added: 2026-12-18
+    source: user
+    check: {type: hole, part: hook, diameter_mm: 4.65, count: 2, tol_mm: 0.01}
+    status: open
+    evidence: ""
+  - id: R3
+    text: The strap sits about 80 mm from the wall (seat reaches at least 80 mm from the wall)
+    kind: dimension
+    added: 2026-12-18
+    source: user
+    check: {type: dimension, value: "measure:seat_reach", min_mm: 80.0}
+    status: open
+    evidence: ""
+  - id: R4
+    text: An up-turned lip at the tip keeps the strap from sliding off (at least 12 mm above the 
+      seat)
+    kind: feature
+    added: 2026-12-18
+    source: user
+    check: {type: dimension, value: "measure:lip_height", min_mm: 12.0}
+    status: open
+    evidence: ""
+  - id: R5
+    text: The arm is at least 40 mm wide so the 40 mm strap lies flat
+    kind: fit
+    added: 2026-12-18
+    source: claude
+    check: {type: bbox, part: hook, min_mm: [null, 40, null]}
+    status: open
+    evidence: ""
+  - id: R6
+    text: For 4 mm wall-plug screws (or M4) with pan heads; plugs suited to the wall are the owner's
+      choice
+    kind: constraint
+    added: 2026-12-18
+    source: claude
+    status: met
+    evidence: "R2 holes Ø4.65 (M4 normal fit + 0.15 mm compensation); head pull-through is load case screw_pull_through;
+      the plug's pull-out rating is outside the model"
+  - id: R7
+    text: PLA, indoor use (PLA creeps under constant load above about 40 °C; use PETG for warm 
+      places)
+    kind: note
+    added: 2026-12-18
+    source: claude
+    status: met
+    evidence: "print.material PLA; allowables in the strength section use the PLA TDS values"
+params: {}               # overrides of model.py parameter defaults (web UI sliders)

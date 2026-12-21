@@ -7,8 +7,8 @@
 #
 #   bash .github/ci.sh
 #
-# It changes no tracked file: example outputs go to examples/*/output/ (gitignored), and the
-# step "golden examples" fails if a build rewrote a committed report.md.
+# It changes no tracked file: example outputs go to output/ (gitignored), and the step
+# "golden examples" fails if a build rewrote a committed report.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,13 +31,13 @@ ruff format --check .
 step "pytest"
 pytest -q -p no:cacheprovider
 
-step "golden examples: cad build"
-for example in examples/*/; do
+step "golden examples and example projects: cad build"
+for example in examples/*/ projects/example-*/; do
   cad build "$example"   # exit 1 (failed checks) or 2 (build failed) stops CI
 done
-if ! git diff --quiet -- 'examples/*/report.md'; then
-  git --no-pager diff --stat -- 'examples/*/report.md'
-  echo "A committed examples/*/report.md differs from a fresh build: rebuild and commit it."
+if ! git diff --quiet -- 'examples/*/report.md' 'projects/example-*/report.md'; then
+  git --no-pager diff --stat -- 'examples/*/report.md' 'projects/example-*/report.md'
+  echo "A committed report.md differs from a fresh build: rebuild and commit it."
   exit 1
 fi
 

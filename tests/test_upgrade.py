@@ -1,7 +1,7 @@
 """`cad toolchain upgrade`: pin edits, snapshot/rollback and the step order (spec §7.3).
 
 The steps are fakes that change files the way the real ones do; the real end-to-end runs are
-documented in setup/m8-evidence/ (D-044).
+documented in D-044 (docs/decisions.md).
 """
 
 from __future__ import annotations

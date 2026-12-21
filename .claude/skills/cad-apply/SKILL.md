@@ -1,6 +1,6 @@
 ---
 name: cad-apply
-description: Apply changes to an existing CAD project. Processes every pending change request in projects/<slug>/requests/ plus any instruction given in the chat, updates the requirements, edits model.py, runs the feedback loop (max 5 rounds), marks the requests done and commits one iteration. Use whenever the owner asks to change, fix, improve or resize an existing project ("make the clip wider", "the hole is too small"), or after edits in the web UI.
+description: Apply changes to an existing CAD project. Processes every pending change request in projects/<slug>/requests/ plus any instruction given in the chat, updates the requirements, edits model.py, runs the feedback loop (max 5 rounds), marks the requests done and records one iteration in changelog.md (a commit only for a project git tracks). Use whenever the owner asks to change, fix, improve or resize an existing project ("make the clip wider", "the hole is too small"), or after edits in the web UI.
 argument-hint: <slug> [change instruction]
 ---
 
@@ -16,9 +16,11 @@ Follow `CLAUDE.md` (feedback loop in section 3, git in section 7).
 1. No slug, or `cad build <slug>` says "no project found": run `cad list` and ask which
    project is meant (headless: stop and report). Never create a project here (`/cad-new`).
 2. If the session start reported "Toolchain out of sync", stop: `/cad-toolchain` first.
-3. `git status --short projects/<slug>`: uncommitted changes to `model.py` or `project.yaml`
-   that you did not make may be the owner's work in progress. Keep them, build on them, and
-   mention them in the reply. Never revert them.
+3. Changes to `model.py` or `project.yaml` that you did not make may be the owner's work in
+   progress: keep them, build on them, and mention them in the reply. Never revert them.
+   Projects are gitignored and stay local (except `projects/example-*`), so git shows nothing
+   for them: compare `model.py` with the newest `changelog.md` entry and `report.md`. For a
+   tracked project, `git status --short projects/<slug>` shows the uncommitted changes.
 4. If there is a chat instruction, record it first so every change is traceable:
    `cad request add <slug> "<one-line summary>" --body "<the owner's words, verbatim>"`.
 5. `cad request list <slug> --json` — the pending requests, oldest first. None: say that
@@ -70,7 +72,9 @@ break (fits, loads, printer size). Before the final build, update declared `stat
    explains why and the owner has an answer to act on; leave it pending if it still needs work.
 2. `cad changelog <slug> --summary "<the change>" --rounds <N> --note ...` (`--wip` after 5
    rounds without success). It lists the requests marked done for this iteration.
-3. `git status --short projects/<slug>` (text files only), `git add projects/<slug>`,
+3. Commit only if git tracks the project: `git check-ignore -q projects/<slug>` succeeds →
+   it is a local project, no commit (say so in the reply). Otherwise
+   `git status --short projects/<slug>` (text files only), `git add projects/<slug>`,
    `git commit -m "<message printed by cad changelog>"`. One commit for all requests of this
    run.
 4. Reply: per request, what changed (old → new values); requirement status; open points and
@@ -85,11 +89,11 @@ needs into the final reply and the request results.
 Nobody can approve a permission prompt either: a command outside the allow list in
 `.claude/settings.json` is refused. Stay in the repository root (use paths like
 `projects/<slug>/model.py`; never `cd` into the project) and run git as plain
-`git status`, `git add projects/<slug>`, `git commit -m ...`: `cd <dir> && git ...` and
+`git check-ignore -q projects/<slug>`, `git status`, `git add projects/<slug>`, `git commit -m ...`: `cd <dir> && git ...` and
 `git -C <dir> ...` are refused in a headless run.
 
 ## Failure handling
 
 As in `/cad-new`: two failed rounds on one error → simplify or build it step by step with
-build123d-mcp; 5 rounds → `--wip` commit with blockers and options. Never push, never delete
+build123d-mcp; 5 rounds → `cad changelog --wip` (commit if tracked) with blockers and options. Never push, never delete
 project folders, never edit input files, never touch other projects.

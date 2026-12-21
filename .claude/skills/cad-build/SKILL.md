@@ -27,5 +27,5 @@ Arguments: $ARGUMENTS
 
 Rules: do not edit `model.py`, `project.yaml`, `requirements.md`, `requests/` or
 `changelog.md`, and do not commit. The build regenerates `output/` and `report.md`; with
-`--param` overrides they no longer match the committed model, so say so and offer a plain
+`--param` overrides they no longer match the saved model, so say so and offer a plain
 `cad build <slug>` to restore them.

@@ -1,10 +1,17 @@
-# --- CAD projects (spec §3): commit text only -------------------------------
+# --- CAD projects (D-053) -----------------------------------------------------
+# Your projects stay on your machine: only the example-* projects are in the repo.
+# Back projects/ up yourself (or make it a separate private git repository).
+projects/*
+!projects/example-*/
 # Outputs are fully regenerable by `cad build`.
 projects/*/output/
 examples/*/output/
-# Binary inputs stay local (back them up separately). input/notes.md is tracked.
+# Binary inputs stay local, except the examples' synthetic sketches.
 projects/*/input/images/
 projects/*/input/refs/
+!projects/example-*/input/images/
+**/.thumbs/
+**/__pycache__/
 
 # Drop zone for files to attach to a project
 inbox/*

@@ -412,7 +412,7 @@ def upgrade(
         log("The lock file records the new versions and the golden regression result.")
         if any(extension_for(b.name) for b in changes):
             log("The OCP CAD Viewer extension pin changed: Dev Containers: Rebuild Container.")
-        log("Next: log the upgrade in setup/decisions.md, then commit pyproject.toml, uv.lock,")
+        log("Next: log the upgrade in docs/decisions.md, then commit pyproject.toml, uv.lock,")
         log(f"toolchain/ and .claude/skills/ as `toolchain: upgrade {summary}`.")
         return 0
 

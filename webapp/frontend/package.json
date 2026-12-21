@@ -1,7 +1,7 @@
 {
   "name": "cad-workspace-frontend",
   "private": true,
-  "version": "0.7.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Web UI of the CAD workspace (spec §13). Served by `cad serve` from dist/.",
   "scripts": {

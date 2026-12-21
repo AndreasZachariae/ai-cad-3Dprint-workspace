@@ -6,6 +6,7 @@
       "Bash(uv run:*)",
       "Bash(python:*)",
       "Bash(git status:*)",
+      "Bash(git check-ignore:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
       "Bash(git add:*)",

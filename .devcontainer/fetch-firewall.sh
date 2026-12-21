@@ -3,7 +3,7 @@
 #
 # The script is NOT vendored into this repo: anthropics/claude-code is not
 # open-source licensed ("All rights reserved"), so it may not be redistributed
-# in a public MIT repo (setup/decisions.md D-005). Instead this fetches it at a
+# in a public MIT repo (docs/decisions.md D-005). Instead this fetches it at a
 # pinned commit, verifies its SHA-256, and extends the domain allowlist for
 # this repo. The result (.devcontainer/init-firewall.sh) is gitignored.
 set -euo pipefail

@@ -123,7 +123,7 @@ Wall thickness and overhangs are mesh-based estimates.
 
 ## Toolchain
 
-- cadlib 0.1.0
+- cadlib 1.0.0
 - build123d 0.13.0
 - bd_warehouse 0.4.0
 - ocp-tessellate 3.7.0

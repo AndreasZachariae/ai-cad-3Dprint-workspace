@@ -300,7 +300,7 @@ def last_changed(project: Project) -> float:
 
 def resolve_active(arg: str | Path) -> tuple[Project, str | None]:
     """For the VS Code tasks, whose argument is the active editor's folder: its project, or,
-    when that folder is not inside a project (a note, a screenshot, setup/...), the most
+    when that folder is not inside a project (a note, a screenshot, docs/...), the most
     recently changed project in projects/, with a note that says so (decisions D-035)."""
     try:
         return resolve(arg), None

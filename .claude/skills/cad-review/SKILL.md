@@ -22,7 +22,7 @@ Project: $ARGUMENTS
    `drawing_<part>.png`, `assembly_iso.png`.
 4. Optional robustness probe: `cad build <slug> --param <name>=<min or max> --no-drawing` for
    the parameters most likely to break the geometry, then a plain `cad build <slug>` at the
-   end so `output/` and `report.md` match the committed model again.
+   end so `output/` and `report.md` match the saved model again.
 
 ## 2. Review, point by point
 
