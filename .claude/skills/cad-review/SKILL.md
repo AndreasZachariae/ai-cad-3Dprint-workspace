@@ -27,11 +27,14 @@ Project: $ARGUMENTS
 ## 2. Review, point by point
 
 - **Requirements**: is every statement of the owner in `requirements.md` a requirement in
-  `project.yaml`? Do the checks test what the text says (right part, value, tolerance)?
+  `project.yaml`? Is each `text` concise but complete (no hidden assumption, no filler)? Do
+  the checks test what the text says (right part, value, tolerance)?
   Unverifiable ones: is the reason sound? Proposed (`source: claude`) ones still waiting?
 - **Printability**: orientation and its rationale, support volume, overhangs, bridges longer
   than `max_bridge_mm`, horizontal holes, walls and small features, first-layer chamfer,
-  elephant foot at fits, sharp internal corners, printer and material match.
+  elephant foot at fits, sharp internal corners, printer and material match. Support is
+  acceptable (D-056): flag it only where it is hard to remove, scars a functional surface,
+  or a free change (orientation, a chamfer) avoids it.
 - **Strength**: are the load cases the real failure modes (also screws, clips, snap arms,
   layer bonding)? Lever arms, sections and stress axes right? Safety factor and layer
   direction handled? Missing cases → name them.
@@ -42,7 +45,7 @@ Project: $ARGUMENTS
   `measures()` that echo params instead of measuring, missing `critical_dims`, length
   parameters without a `param=` dimension (the owner cannot see what their slider moves).
 - **Simplify, cost, time**: mass, material use, height (print time grows with height and
-  layer count), supports to avoid, features with no requirement behind them.
+  layer count), support that is easy to avoid, features with no requirement behind them.
 
 ## 3. Reply
 

@@ -1,6 +1,8 @@
 // Requirements (spec §13.3): kind badge, status icon, evidence tooltip, inline edit, add,
-// archive, confirm proposed. Every change writes project.yaml + requirements.md and a
-// pending request (backend, D-037), so Claude sees what changed since its last run.
+// archive, confirm proposed. The whole text is always shown (D-055: concise, but complete
+// enough to decide on; nothing hidden behind a tooltip). Every change writes project.yaml +
+// requirements.md and a pending request (backend, D-037), so Claude sees what changed since
+// its last run.
 import { Archive, Check as CheckIcon, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/lib/api";
@@ -198,13 +200,27 @@ function RequirementEditor({ slug, req, onDone }: { slug: string; req?: Requirem
         if (text.trim()) save();
       }}
     >
-      <div className="flex gap-1">
+      <div className="flex items-start gap-1">
         <Select value={kind} onChange={(e) => setKind(e.target.value as RequirementKind)} aria-label="Kind">
           {(config?.requirement_kinds ?? []).map((k) => (
             <option key={k}>{k}</option>
           ))}
         </Select>
-        <Input className="flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="The requirement in your words" autoFocus aria-label="Requirement text" />
+        <Textarea
+          className="flex-1"
+          rows={Math.min(6, Math.max(2, Math.ceil(text.length / 55)))}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              if (text.trim()) save();
+            }
+          }}
+          placeholder="What must hold, with the numbers and the assumptions that matter (Ctrl+Enter saves)"
+          autoFocus
+          aria-label="Requirement text"
+        />
       </div>
       <div className="flex items-center gap-1">
         <Label className="w-12">Check</Label>

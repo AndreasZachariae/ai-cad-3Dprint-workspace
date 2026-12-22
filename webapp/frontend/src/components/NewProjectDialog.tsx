@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import type { RequirementKind } from "@/lib/types";
 import { fmtBytes } from "@/lib/utils";
 import { useStore } from "@/store";
+import { ClaudeOptions, useClaudeChoice } from "./ClaudeOptions";
 import { DropZone } from "./DropZone";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
@@ -32,6 +33,7 @@ export function NewProjectDialog({
   const [files, setFiles] = useState<File[]>([]);
   const [generate, setGenerate] = useState(true);
   const [busy, setBusy] = useState(false);
+  const choice = useClaudeChoice("new");
 
   const reset = () => {
     setName("");
@@ -41,6 +43,7 @@ export function NewProjectDialog({
     setPrinter("auto");
     setReqs([]);
     setFiles([]);
+    choice.reset();
   };
 
   const submit = async () => {
@@ -61,7 +64,10 @@ export function NewProjectDialog({
       await reloadProjects();
       select(out.slug);
       if (generate && claude?.available) {
-        await act(() => api.startRun(out.slug), "Claude is generating the first model");
+        await act(
+          () => api.startRun(out.slug, { model: choice.value?.model, effort: choice.value?.effort }),
+          "Claude is generating the first model",
+        );
       }
       reset();
       onOpenChange(false);
@@ -97,7 +103,7 @@ export function NewProjectDialog({
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="np-purpose">Purpose — what is it for, where does it go, what must it hold?</Label>
-          <Textarea id="np-purpose" rows={4} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+          <Textarea id="np-purpose" rows={6} className="resize-y text-[13px] leading-snug" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div className="flex flex-col gap-1">
@@ -168,6 +174,7 @@ export function NewProjectDialog({
           Generate the first model with Claude right away
           {!claude?.available && <span className="text-muted-foreground">(Claude CLI not available)</span>}
         </label>
+        {generate && claude?.available && <ClaudeOptions choice={choice} />}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button type="submit" disabled={!name.trim() || busy}>

@@ -1257,3 +1257,121 @@ Consequences: A fresh clone shows the two examples in the web UI right away. Use
 golden examples in `examples/` stay the regression suite (expected values); CI also builds
 the `example-*` projects and fails if their committed `report.md` changes. Ruff skips
 gitignored files, so a user's own `model.py` never fails CI.
+
+## D-054 Change dialog with photos, model and effort per Claude run (2026-12-22)
+Context: Owner feedback after testing the workflow: the "+ instruction" field was one line,
+too small for a real change description; photos could not be attached to a change; and
+neither the new-project dialog nor the change field said which model and effort level the
+run would use.
+Decision:
+- "Apply changes with Claude…" (and "Generate with Claude…" before the first build) opens a
+  change dialog like the new-project dialog: a large text field, drag-and-drop photos and
+  reference files, the pending requests (Claude handles them too), and the model and effort.
+  "Save as request" writes one request; "Apply with Claude" writes it and starts the run.
+  The one-line instruction field and the separate request box are gone.
+- The text and the files become one request (`POST …/requests/with-files`, multipart): the
+  files go to `input/` like any upload (type checked by content, all checked before anything
+  is written), the request body lists them under "Files added with this request (read
+  them)". The run prompt stays `/cad-apply <slug>`; `cad-apply` reads every listed file.
+  Files on disk stay the only state: the VS Code chat and the next session see the same.
+- `RunCreate` takes `model` (CLI alias: fable, opus, sonnet, haiku) and `effort` (low …
+  max); the backend passes `--model`/`--effort` to `claude -p`, refuses unknown values (422)
+  and stores both in the run metadata and its first log event. `/api/claude` lists the
+  choices with a hint and the cost relative to Opus (API list prices 2026-11: Fable 2×,
+  Sonnet 0.5×, Haiku 0.025×), and three recommended presets (`claude_runs.RECOMMENDED`):
+  new model → Opus · high; small change → Opus · medium; change with photos, more than 400
+  characters or 3+ pending requests → Opus · high. Opus is the default model line; Fable is
+  offered for hard cases Opus got wrong (about twice the cost), Sonnet and Haiku for small
+  edits. The dialog preselects the preset, says why, and offers "recommended" again after
+  the owner picks another. The run log header and the "last run" line show the model alias,
+  effort and the exact model id from the init event.
+Consequences: Aliases follow the CLI (an alias names the latest model of its line), so the
+labels carry no version numbers; the init event shows what actually ran. Older runs
+without model/effort show the CLI default. The smoke test saves a change with a photo
+through the dialog (it never starts a run: that would use the plan's usage limits).
+
+## D-055 Requirements: concise but complete, always shown in full (2026-12-22)
+Context: The owner found the requirement list too wordy to scan (one assumption note ran to
+five lines). A first answer (one short line in `text`, the background in a `detail` field
+shown on hover) was rejected before it was committed: the owner reads the whole text to
+spot hidden faults, so nothing may be hidden; the texts must get simpler, not shorter at
+the cost of information, and may take more than one line.
+Decision: No new field. `text` is concise but complete: what must hold and its numbers,
+plus each assumption and limit the owner must judge ("size assumed, not measured"); no
+filler, repeated context, arithmetic, parameter names or description of how the model
+solves it; verification stays in `evidence`. Usually one sentence, at most two or three;
+a requirement that covers several things is split. CLAUDE.md §2, `cad-new`, `cad-apply` and
+`cad-review` say so. The web UI shows every word of `text` (no clamp); the editor's text
+field is multi-line (Ctrl+Enter saves).
+Consequences: Existing projects keep their texts until an iteration rewrites them (a
+requirement edit, so a pending request and a rebuild). The golden examples need no change.
+
+## D-056 Overhangs are info: support is fine (2026-12-22)
+Context: The owner: "don't be too critical about overhangs, sometimes it is fine to print
+with support". The overhang check was a warning, and CLAUDE.md asks for every warning to be
+fixed or explained, so runs spent effort (and design compromises) on removing support.
+Decision: `print_rules.yaml` → `overhang_severity: info` (new rule; `warning` restores the
+old behaviour). As info, a part with overhangs gets status `info` (ℹ, counted as info like
+the first-layer chamfer note), not `fail`: a failed check counts as a warning whatever its
+severity, which would have kept the project's dot amber. The message is unchanged ("needs
+support or bridging"); the print render still shows overhangs in red, and
+`orientation: auto` still prefers less support.
+CLAUDE.md §4 and `cad-review`: avoid support only when it costs nothing, never weaken,
+distort or complicate a part or spend a round on it; say where support is needed.
+Consequences: The golden `report.md` files change in the Overhangs rows (warning → info)
+and, for the adapter, the bracket, the cable clip and the wall hook, in the status line
+(one warning fewer, one info more); rebuilt with this change, and `expected.json` of the
+bracket and the adapter expects 0 warnings. Local projects show the new severity after
+their next build.
+
+## D-057 Dimension lines: tick boxes per row, measured lines, lag-free overlay (2026-12-22)
+Context: Owner feedback on D-052: the labels trailed the model while rotating; some lines
+had names and sliders and others did not, without saying why; all lines were drawn at once.
+Decision:
+- Lag: three-cad-viewer calls `viewer.onAfterRender` at the end of every paint. CadViewer
+  exposes it as `ViewerHandle.onRender`; DimOverlay writes the line and label positions
+  straight into the DOM there (same task as the WebGL draw) and after each React commit,
+  instead of polling the camera in requestAnimationFrame and re-rendering through React
+  state, which painted a frame or more late. The smoke test drags the camera and checks the
+  label has moved before the event handlers return.
+- Which lines: a tick box at the end of each parameter row shows that parameter's lines
+  (on by default, "–" when `critical_dims()` draws none). "Measured dimensions" below the
+  parameters lists the lines without a parameter (results of the geometry, often a
+  requirement check): a lock icon, the name, the requirement id, the value, a tick box (on
+  by default when the line checks a requirement, else off), "show all / hide all", and an
+  explanation that no slider sets them. The ticks are a view setting per project in
+  localStorage.
+- Long parameter lists: the parameters with a dimension line stay at the top; when 4 or
+  more have none (construction details, sizes of the surroundings: 23 of 28 in a battery
+  rack), those fold into "More parameters (n)", which opens by itself while one of them is
+  overridden or edited. All of them can still be changed; the fold only shortens the list. Hovering a row or a label still shows and
+  highlights its line, ticked or not; the toolbar's Dims toggle switches all ticked lines
+  off (then only the hovered one shows) and shows "ticked/total".
+- Labels: parameter lines "width = 50" (blue, solid); measured lines show their name, e.g.
+  "pitch 8.4" (grey, dashed); a requirement id chip ("R6") on every line that checks one;
+  generated names (`dim_5`, `hole_d4_65`) are not shown. A parameter that sets its line
+  only indirectly ("26 (grip_gap)") gets an info mark and a tooltip with both values.
+- Side effects: after a rebuild, lines whose value changed are marked amber in the list
+  ("was 64") and on the viewer label; the list opens by itself when one changed.
+Consequences: Option C of D-052 (nudge each parameter and rebuild to find what it moves)
+is still not done; the marks after a real rebuild show the same thing for the change made.
+
+## D-058 Headless runs use the Claude plan's usage limits (2026-12-22)
+Context: The spec (§10.4) and the web UI said that since 2026-06-15 `claude -p` on a
+subscription plan draws from a separate monthly Agent SDK credit. The owner asked whether
+runs from the web UI use the API and cost extra. Checked against the support articles
+"Use the Claude Agent SDK with your plan" (updated 2026-10-30) and the Claude Code
+authentication docs: the Agent SDK change was paused on 2026-06-15; signed in with a Claude
+plan, the Agent SDK and `claude -p` still draw from the plan's usage limits (shared with
+Claude and Claude Code, including the VS Code extension). Monthly API credits of some plans
+apply only to API-key use, not to Claude Code. An `ANTHROPIC_API_KEY` in the environment
+always wins in `-p` mode and bills the API.
+Decision: `/api/claude` returns `billing` (`plan` | `api_key`, from `ANTHROPIC_API_KEY` /
+`ANTHROPIC_AUTH_TOKEN` in the server's environment, which the run inherits) and a matching
+note, shown under the model choice in the new-project and change dialogs (amber for an API
+key, never with its value). The model list says "× usage" instead of "× cost": the API
+price ratio, which on a plan is how much faster a model uses the limits (the support pages
+say Opus uses "meaningfully more of your quota" than Sonnet; no exact ratio is published).
+Consequences: Nothing changes in how runs start. When the limit is reached a run stops
+like an interactive session, unless usage credits (extra usage, billed at API rates) are
+turned on for the plan; on Team plans the organization's owner controls that.

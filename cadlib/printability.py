@@ -136,7 +136,11 @@ def validity(name: str, shape, allow_multiple: bool) -> tuple[CheckResult, dict[
 # --- mesh based checks ------------------------------------------------------------------
 
 
-def overhang_check(name: str, result: meshlib.OverhangResult, limit: float) -> CheckResult:
+def overhang_check(
+    name: str, result: meshlib.OverhangResult, limit: float, severity: str = "info"
+) -> CheckResult:
+    """Overhangs beyond `limit`. Severity `info` (the default, print_rules.yaml): support is
+    an accepted way to print them (D-056); `warning`: they should be designed away."""
     details = {
         "limit_deg": limit,
         "max_angle_deg": round(result.max_angle_deg, 1),
@@ -147,12 +151,15 @@ def overhang_check(name: str, result: meshlib.OverhangResult, limit: float) -> C
     }
     if result.area_mm2 < 1.0:
         msg = f"no overhang beyond {limit:g}° (max {result.max_angle_deg:.0f}°)"
-        return CheckResult(f"overhang:{name}", "Overhangs", "warning", "pass", msg, name, details)
+        return CheckResult(f"overhang:{name}", "Overhangs", severity, "pass", msg, name, details)
     msg = (
         f"{result.area_mm2:.0f} mm² ({result.share:.1%} of the surface) steeper than {limit:g}°, "
         f"max {result.max_angle_deg:.0f}°: needs support or bridging"
     )
-    return CheckResult(f"overhang:{name}", "Overhangs", "warning", "fail", msg, name, details)
+    # As info it is a note (status "info", like the first-layer chamfer), not a failure that
+    # counts as a warning.
+    status = "info" if severity == "info" else "fail"
+    return CheckResult(f"overhang:{name}", "Overhangs", severity, status, msg, name, details)
 
 
 def wall_check(name: str, result: meshlib.ThicknessResult, min_wall: float) -> CheckResult:

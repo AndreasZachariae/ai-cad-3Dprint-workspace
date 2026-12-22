@@ -33,7 +33,13 @@ from cadlib.project import Project, ProjectError, list_projects, new_project
 from cadlib.schema import SLUG_RE
 from cadlib.status import project_summary
 from webapp.backend import changes, files
-from webapp.backend.claude_runs import SDK_CREDIT_NOTE, RunBusy, RunManager, prompt_for
+from webapp.backend.claude_runs import (
+    RunBusy,
+    RunManager,
+    billing,
+    claude_options,
+    prompt_for,
+)
 from webapp.backend.events import EventBus, watch_projects
 from webapp.backend.jobs import BuildManager, Busy
 from webapp.backend.models import (
@@ -268,7 +274,8 @@ def create_app(
             "command": runs.claude_cmd[0],
             "max_turns": runs.max_turns,
             "active": active.as_dict() if active else None,
-            "note": SDK_CREDIT_NOTE,
+            **billing(),
+            **claude_options(),
         }
 
     # -- projects ----------------------------------------------------------------------
@@ -439,6 +446,30 @@ def create_app(
         except ProjectError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    @app.post("/api/projects/{slug}/requests/with-files", status_code=201)
+    async def requests_add_with_files(
+        slug: str,
+        body: Annotated[str, Form(min_length=1, max_length=20000)],
+        summary: Annotated[str, Form(max_length=200)] = "",
+        uploads: Annotated[list[UploadFile] | None, File(alias="files")] = None,
+    ) -> dict[str, Any]:
+        """A change described in the web UI's change dialog: the text, plus photos and
+        reference files saved to input/ (like /uploads) and listed in the request, so Claude
+        reads them with it (D-054). Text and files are checked before anything is written.
+        Like /requests, allowed during a Claude run: the request waits for the next one."""
+        project = get_project(slug)
+        text = body.strip()
+        summary = summary.strip() or _summary_of(text)
+        if not text or not summary:
+            raise HTTPException(400, "describe the change: the text is empty")
+        staged = [await _stage_upload(f) for f in uploads or []]
+        saved = [_save_staged(project, item) for item in staged]
+        if saved:
+            text += "\n\nFiles added with this request (read them):\n"
+            text += "\n".join(f"- `{s['path']}`" for s in saved)
+        request = requests.create_request(project, summary, text, source="web")
+        return {"request": _req(request), "uploads": saved}
+
     # -- files -------------------------------------------------------------------------
 
     @app.post("/api/projects/{slug}/uploads", status_code=201)
@@ -550,9 +581,11 @@ def create_app(
         if not pending and not body.instruction.strip():
             raise HTTPException(400, "nothing to apply: no pending request and no instruction")
         try:
-            run = runs.start(project, body.instruction, body.max_turns)
+            run = runs.start(project, body.instruction, body.max_turns, body.model, body.effort)
         except RunBusy as exc:
             raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(503, f"Claude Code CLI not available: {exc}") from exc
         return run.as_dict()
@@ -636,6 +669,16 @@ def changed_since_build(project: Project) -> list[str]:
 def _check_run_id(run_id: str) -> None:
     if not RUN_ID_RE.fullmatch(run_id):
         raise HTTPException(400, f"invalid run id {run_id!r}")
+
+
+def _summary_of(text: str, limit: int = 100) -> str:
+    """The first line of a free text, cut at a word boundary: a request's summary."""
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    first = " ".join(first.split())
+    if len(first) <= limit:
+        return first
+    cut = first[:limit].rsplit(" ", 1)[0] or first[:limit]
+    return cut.rstrip(" ,.;:-") + "…"
 
 
 def _slugify(name: str) -> str:

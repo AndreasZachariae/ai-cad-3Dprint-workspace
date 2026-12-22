@@ -64,13 +64,13 @@ Orientation candidates for **lid** (✔ = used):
 |---|---|---|---|---|
 | ✔ | Geometry valid | box | error | 1 closed solid(s) |
 | ✔ | Fits printer | box | error | a1-mini: smallest printer that fits 60.0 × 40.0 × 30.0 mm and supports PETG |
-| ✔ | Overhangs | box | warning | no overhang beyond 45° (max 45°) |
+| ✔ | Overhangs | box | info | no overhang beyond 45° (max 45°) |
 | ✔ | Min wall thickness | box | warning | estimated min wall ≈ 2.00 mm (5th percentile) ≥ 1.2 mm |
 | ✔ | Small features | box | warning | none below 0.8 mm |
 | ℹ | First-layer chamfer | box | info | bed outline chamfered (8 edges) |
 | ✔ | Geometry valid | lid | error | 1 closed solid(s) |
 | ✔ | Fits printer | lid | error | a1-mini: smallest printer that fits 60.0 × 40.0 × 6.0 mm and supports PETG |
-| ✔ | Overhangs | lid | warning | no overhang beyond 45° (max 45°) |
+| ✔ | Overhangs | lid | info | no overhang beyond 45° (max 45°) |
 | ✔ | Min wall thickness | lid | warning | estimated min wall ≈ 1.60 mm (5th percentile) ≥ 1.2 mm |
 | ✔ | Small features | lid | warning | none below 0.8 mm |
 | ℹ | First-layer chamfer | lid | info | bed outline chamfered (8 edges) |

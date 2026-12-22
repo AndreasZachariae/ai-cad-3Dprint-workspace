@@ -49,6 +49,10 @@ in N or a mass in kg → N with g = 9.81, plus where it acts).
    - one requirement per testable statement; `kind` from dimension | fit | load | feature |
      constraint | note; `added:` today; `source: user` for what the owner said,
      `source: claude` for assumptions and design decisions the owner should confirm;
+   - `text`: concise but complete (CLAUDE.md section 2): what must hold and its numbers
+     ("Fits a 6 mm cable", "Tilted 30° (15–45°)"), plus each assumption the owner must
+     judge ("controller size assumed, not measured"). No filler, arithmetic or parameter
+     names; usually one sentence, at most two or three;
    - a machine `check:` wherever possible (D-024 types; `measure:` values come from
      `measures()` in model.py). A `load` requirement gets `{type: load, force_N, safety_factor}`
      and an `analysis()` load case. Use `print_rules.yaml` clearances for fits;

@@ -530,11 +530,12 @@ def _run(project, mode, overrides, views, render, drawings, report, stage) -> No
                 printability.overhang_check,
                 f"overhang:{name}",
                 "Overhangs",
-                "warning",
+                rules.overhang_severity,
                 name,
                 name,
                 over,
                 max_overhang,
+                rules.overhang_severity,
             )
         )
         thickness = meshlib.wall_thickness(pmesh, rules.min_wall_mm, an.wall_samples)

@@ -4,6 +4,7 @@
 min_wall_mm: 1.2            # 3 perimeters at 0.4 mm
 min_feature_mm: 0.8         # 2 x nozzle; smaller pins, holes and fins are flagged
 max_overhang_deg: 45        # from vertical; a material may set its own limit (materials.yaml)
+overhang_severity: info     # info: support is fine, overhangs are only reported; warning: avoid support
 max_bridge_mm: 15           # longest unsupported bridge
 
 # Gap between mating parts, per side.

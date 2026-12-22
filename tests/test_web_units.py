@@ -15,7 +15,13 @@ from cadlib import config
 from cadlib.project import Project, _plain, _yaml, edit_project_file, minimal_yaml_edit
 from webapp.backend import files
 from webapp.backend.changes import _block, append_keeping_comments
-from webapp.backend.claude_runs import claude_command, condense, prompt_for
+from webapp.backend.claude_runs import (
+    billing,
+    claude_command,
+    claude_options,
+    condense,
+    prompt_for,
+)
 from webapp.backend.events import classify, group_changes
 
 ROOT = config.ROOT
@@ -157,6 +163,32 @@ def test_prompt_and_command():
         "--max-turns",
         "42",
     ]
+    cmd = claude_command(["claude"], "/cad-apply x", 42, model="opus", effort="high")
+    assert cmd[-4:] == ["--model", "opus", "--effort", "high"]
+
+
+def test_claude_options_are_consistent():
+    """Every recommended preset names an offered model and effort (D-054)."""
+    opts = claude_options()
+    models = {m["id"] for m in opts["models"]}
+    efforts = {e["id"] for e in opts["efforts"]}
+    assert models == {"fable", "opus", "sonnet", "haiku"}
+    assert efforts == {"low", "medium", "high", "xhigh", "max"}
+    assert set(opts["recommended"]) == {"new", "change", "change_large"}
+    for preset in opts["recommended"].values():
+        assert preset["model"] in models and preset["effort"] in efforts and preset["why"]
+
+
+def test_billing_note_follows_the_credentials():
+    """Plan login: the plan's usage limits; an API key in the environment bills the API
+    (in `claude -p` mode the key always wins, D-058)."""
+    plan = billing({})
+    assert plan["billing"] == "plan" and "usage limits" in plan["note"]
+    assert billing({"ANTHROPIC_API_KEY": ""})["billing"] == "plan"  # empty = not set
+    key = billing({"ANTHROPIC_API_KEY": "x"})
+    assert key["billing"] == "api_key" and "ANTHROPIC_API_KEY" in key["note"]
+    assert "x" not in key["note"].split()  # never echo the secret
+    assert billing({"ANTHROPIC_AUTH_TOKEN": "t"})["billing"] == "api_key"
 
 
 def test_condense_stream_messages():

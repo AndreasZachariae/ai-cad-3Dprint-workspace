@@ -365,7 +365,7 @@ Entry point `cad` (installed from `cadlib`). All commands work on `projects/<slu
 | Fits printer | bbox in print orientation vs. `printers.yaml` minus margin | error |
 | Min wall thickness | sampled ray-casting thickness estimate vs. `print_rules.min_wall_mm` (heuristic, report as estimate) | warning |
 | Small features | features below 2 × nozzle | warning |
-| Overhangs | face normals vs. build direction > `max_overhang_deg`, area + share; zero for faces on the bed | warning |
+| Overhangs | face normals vs. build direction > `max_overhang_deg`, area + share; zero for faces on the bed | info (`overhang_severity` in `print_rules.yaml`; support is fine, D-056) |
 | First-layer chamfer | bottom edges have elephant-foot chamfer per rules (if applicable) | info |
 | Requirement checks | each `check:` entry in `project.yaml`, evaluated against measurements (bbox, hole diameters, distances via named params or geometry queries, clearance vs. ref geometry, load via `analysis()`) | error if violated |
 | Requirements without checks | listed as `unverifiable` with Claude's justification in the report | info |
@@ -432,7 +432,7 @@ claude -p "/cad-apply <slug>" --output-format stream-json --verbose \
        --permission-mode acceptEdits --max-turns <N>
 ```
 
-The same `.claude/settings.json` (rules, hooks, allowed tools) applies. **VERIFY** the current CLI flags. Note for the README and UI: since 2026-06-15, `claude -p` usage on subscription plans draws from a separate monthly Agent SDK credit, not from interactive limits. The UI shows this hint and offers "Copy command for VS Code chat" as the alternative.
+The same `.claude/settings.json` (rules, hooks, allowed tools) applies. **VERIFY** the current CLI flags. Billing (D-058): with the Claude plan login, `claude -p` counts against the same plan usage limits as interactive Claude Code (the Agent SDK credit announced for 2026-06-15 was paused); with `ANTHROPIC_API_KEY` set it bills that API key. The UI says which applies and offers "Copy command for VS Code chat" as the alternative.
 
 ## 11. Hard rules (`.claude/settings.json` + hooks)
 
@@ -505,11 +505,11 @@ Bind uvicorn to `0.0.0.0` inside the container but forward only to `localhost` o
 
 - **Project browser** (left, Fusion-style data panel): list/tree of projects with their parts, status dot, filter, "New project" dialog (name, purpose text, uploads, initial requirements). Creating a project is done by the backend via `cadlib` (no Claude). After creation, "Generate with Claude" triggers a headless run.
 - **Inputs**: thumbnail grid with lightbox; upload by drag-and-drop (images → `input/images`, STEP/STL/F3D → `input/refs`); reference file list with "show in viewer" toggles.
-- **Requirements**: list with kind badge, status icon (open/met/violated/unverifiable/proposed), evidence tooltip. Inline edit, add, archive. Confirming a proposed requirement sets `source: user`. Every change writes `project.yaml` (+ appends to `requirements.md`) **and** creates a `requests/<ts>.md` entry with `status: pending`, so Claude knows what changed since the last run.
+- **Requirements**: list with kind badge, status icon (open/met/violated/unverifiable/proposed), evidence tooltip. The whole text is always shown, so it must be concise but complete (D-055). Inline edit, add, archive. Confirming a proposed requirement sets `source: user`. Every change writes `project.yaml` (+ appends to `requirements.md`) **and** creates a `requests/<ts>.md` entry with `status: pending`, so Claude knows what changed since the last run.
 - **Print settings**: printer (auto, A1 mini, X1C, H2S), material (PLA, PETG, ASA/ABS), orientation per part (auto shows the suggestion + reason, as-modeled, choose face down). Incompatible combinations are flagged (e.g. ASA/ABS on A1 mini).
-- **Parameters**: sliders/number inputs from `params.json` → "Rebuild" runs `cad build` with overrides (no Claude), shows progress, and reloads the viewer.
+- **Parameters**: sliders/number inputs from `params.json` → "Rebuild" runs `cad build` with overrides (no Claude), shows progress, and reloads the viewer. A tick box per parameter shows its dimension line in the viewer (on by default); parameters without a line fold into "More parameters" when there are 4 or more. "Measured dimensions" lists the lines no parameter sets (on by default when they check a requirement, others can be ticked) and marks the values the last rebuild changed (D-057).
 - **Viewer**: three-cad-viewer with measure tools; **permanent bbox overlay** (per part and assembly); toggles for print bed + build volume of the selected printer, design vs. print orientation, overhang highlighting, ghosted refs, clipping. Tabs for the drawing (SVG, zoomable) and renders.
-- **Claude run**: "Apply changes with Claude" → `POST /api/projects/{slug}/claude-runs` → headless run (§10.4). Live log via SSE (assistant text + tool calls, condensed), cancel button, one run per project (lock file) and one globally. On completion the viewer reloads and the status updates. Fallback button: copy `/cad-apply <slug>` to the clipboard for the VS Code chat.
+- **Claude run**: "Apply changes with Claude" opens the change dialog (D-054): a large text field, drag-and-drop photos and reference files, the pending requests, and the model and effort of the run (recommended preset preselected, changeable). "Save as request" writes `requests/<ts>.md` (listing the attached files, saved to `input/`); "Apply with Claude" also starts `POST /api/projects/{slug}/claude-runs` → headless run (§10.4). Live log via SSE (assistant text + tool calls, condensed), cancel button, one run per project (lock file) and one globally. On completion the viewer reloads and the status updates. Fallback button: copy `/cad-apply <slug>` to the clipboard for the VS Code chat.
 - **Downloads**: STL per part (print orientation), STEP per part/assembly, SVG drawings, a zip of all outputs.
 
 ### 13.4 API (sketch)
@@ -521,10 +521,11 @@ GET    /api/projects/{slug}                  project.yaml + derived info
 PATCH  /api/projects/{slug}                  print settings, status, params
 POST   /api/projects/{slug}/requirements     add      PATCH/DELETE(archive) …/{id}
 POST   /api/projects/{slug}/uploads          images/refs
+POST   /api/projects/{slug}/requests/with-files   change request: text + files (multipart)
 GET    /api/projects/{slug}/files/{path}     inputs/outputs (traversal-safe)
 POST   /api/projects/{slug}/build            rebuild with current overrides
 GET    /api/projects/{slug}/scene            viewer scene.json
-POST   /api/projects/{slug}/claude-runs      start headless run   DELETE …/{id} cancel
+POST   /api/projects/{slug}/claude-runs      start headless run {model, effort}   DELETE …/{id} cancel
 GET    /api/events                           SSE: project_changed, build_progress, run_log
 ```
 

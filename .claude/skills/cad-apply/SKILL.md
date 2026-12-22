@@ -29,8 +29,10 @@ Follow `CLAUDE.md` (feedback loop in section 3, git in section 7).
 ## 2. Understand the current state
 
 Read `project.yaml`, `requirements.md`, `model.py`, the newest `changelog.md` entries and
-`report.md`. Look at `input/images/` (Read) when the request refers to the photos, and at the
-current renders (`cad build <slug>` first if `output/` is missing — that build is not a round).
+`report.md`. **Read every file a request lists** ("Files added with this request": photos and
+reference files the owner attached in the web UI's change dialog), and `input/images/` when a
+request refers to the photos. Look at the current renders (`cad build <slug>` first if
+`output/` is missing — that build is not a round).
 
 ## 3. Update the requirements
 
@@ -41,7 +43,9 @@ For each pending request, oldest first:
 - `project.yaml`: add new requirements with the next free id (count archived ones too; ids
   are never reused), change `text`/`check` of the ones the request changes, set
   `status: archived` for removed ones (never delete them). A requirement the owner confirms
-  gets `source: user`.
+  gets `source: user`. Write `text` concise but complete (CLAUDE.md section 2): every number
+  and assumption the owner needs to judge it, no filler; the owner's long request text
+  belongs in `requirements.md`, not in `text`.
 - A request that contradicts another requirement or is physically impossible: ask the owner
   (headless: do not guess; leave that request pending and explain in the reply). Fully
   ambiguous details you can decide as a designer: decide and add a `source: claude`

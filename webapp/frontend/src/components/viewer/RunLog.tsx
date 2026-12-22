@@ -7,10 +7,11 @@ import { api } from "@/lib/api";
 import type { RunEvent } from "@/lib/types";
 import { cn, copyText } from "@/lib/utils";
 import { type RunState, useStore } from "@/store";
+import { runModelText } from "../ClaudeOptions";
 import { Button } from "../ui/button";
 
 export function RunLog() {
-  const { run, slug, logOpen, setLogOpen, act, notify } = useStore();
+  const { run, slug, logOpen, setLogOpen, act, notify, claude } = useStore();
   const [copied, setCopied] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const mine = run && run.slug === slug ? run : null;
@@ -32,7 +33,9 @@ export function RunLog() {
             {running && <Loader2 className="mr-1 inline size-3 animate-spin" />}
             {mine.status}
           </span>
-          <span className="font-normal normal-case tracking-normal">· {mine.id} · {mine.events.length} events</span>
+          <span className="truncate font-normal normal-case tracking-normal">
+            {runModelText(claude, mine.events) ? `· ${runModelText(claude, mine.events)} ` : ""}· {mine.id} · {mine.events.length} events
+          </span>
         </button>
         <Button
           size="sm"
@@ -72,7 +75,7 @@ function LogLine({ e }: { e: RunEvent }) {
   const head = <span className="mr-2 text-muted-foreground/70">{time}</span>;
   switch (e.kind) {
     case "status":
-      return <div className="py-0.5 text-proposed">{head}● {e.status}{e.prompt ? ` — ${e.prompt}` : ""}{e.exit_code !== undefined && e.exit_code !== null ? ` (exit ${e.exit_code})` : ""}</div>;
+      return <div className="py-0.5 text-proposed">{head}● {e.status}{e.prompt ? ` — ${e.prompt}` : ""}{e.model || e.effort ? ` · model ${e.model ?? "default"} · effort ${e.effort ?? "default"}` : ""}{e.exit_code !== undefined && e.exit_code !== null ? ` (exit ${e.exit_code})` : ""}</div>;
     case "init":
       return <div className="py-0.5 text-muted-foreground">{head}session {String(e.session_id ?? "").slice(0, 8)} · {e.model} · {String(e.permission_mode ?? "")}</div>;
     case "text":
@@ -117,7 +120,7 @@ export function runLogText(run: RunState): string {
     const time = e.time?.slice(11, 19) ?? "";
     switch (e.kind) {
       case "status":
-        lines.push(`${time} ● ${e.status}${e.prompt ? ` — ${e.prompt}` : ""}${e.exit_code !== undefined && e.exit_code !== null ? ` (exit ${e.exit_code})` : ""}`);
+        lines.push(`${time} ● ${e.status}${e.prompt ? ` — ${e.prompt}` : ""}${e.model || e.effort ? ` · model ${e.model ?? "default"} · effort ${e.effort ?? "default"}` : ""}${e.exit_code !== undefined && e.exit_code !== null ? ` (exit ${e.exit_code})` : ""}`);
         break;
       case "init":
         lines.push(`${time} session ${String(e.session_id ?? "")} · ${e.model} · ${String(e.permission_mode ?? "")}`);

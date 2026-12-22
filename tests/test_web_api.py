@@ -99,7 +99,7 @@ def test_health_config_claude(client: TestClient, projects: Path):
     assert {m["id"] for m in cfg["materials"]} == {"PLA", "PETG", "ASA/ABS"}
     assert "face:-Z" in cfg["orientations"] and "auto" in cfg["orientations"]
     info = client.get("/api/claude").json()
-    assert info["available"] is True and "Agent SDK" in info["note"]
+    assert info["available"] is True and info["billing"] in ("plan", "api_key") and info["note"]
 
 
 def test_frontend_placeholder_and_dist(projects: Path, tmp_path: Path):
@@ -615,6 +615,77 @@ def test_claude_run_end_to_end_with_fake_cli(client: TestClient, projects: Path,
     assert client.get(f"/api/projects/{slug}/claude-runs").json()[0]["id"] == run["id"]
     assert client.get(f"/api/projects/{slug}/claude-runs/nope").status_code == 400
     assert client.get(f"/api/projects/{slug}/claude-runs/20990101T000000-0000").status_code == 404
+
+
+def test_claude_run_with_model_and_effort(client: TestClient, tmp_path: Path):
+    """The change dialog picks model and effort; the CLI gets them, the run records them."""
+    info = client.get("/api/claude").json()
+    assert info["recommended"]["new"]["model"] in {m["id"] for m in info["models"]}
+    slug = "box-with-lid"
+    bad = client.post(
+        f"/api/projects/{slug}/claude-runs", json={"instruction": "x", "model": "gpt"}
+    )
+    assert bad.status_code == 422 and "unknown model" in bad.text
+    bad = client.post(
+        f"/api/projects/{slug}/claude-runs", json={"instruction": "x", "effort": "huge"}
+    )
+    assert bad.status_code == 422
+    r = client.post(
+        f"/api/projects/{slug}/claude-runs",
+        json={"instruction": "x", "model": "sonnet", "effort": "low"},
+    )
+    assert r.status_code == 202, r.text
+    run = r.json()
+    assert (run["model"], run["effort"]) == ("sonnet", "low")
+    final = wait_run(client, slug, run["id"])
+    argv = json.loads((tmp_path / "fake-claude.json").read_text())["argv"]
+    assert argv[argv.index("--model") + 1] == "sonnet"
+    assert argv[argv.index("--effort") + 1] == "low"
+    first = final["log"][0]
+    assert first["kind"] == "status" and (first["model"], first["effort"]) == ("sonnet", "low")
+    assert client.get(f"/api/projects/{slug}/claude-runs").json()[0]["model"] == "sonnet"
+
+
+def test_change_request_with_files(client: TestClient, projects: Path):
+    """The change dialog: a long text plus photos → inputs saved, one pending request that
+    lists them (D-054); a bad file stops everything before anything is written."""
+    slug = "mounting-plate"
+    text = "Make the plate wider and round the corners more\n\nlike on the photo: " + "x " * 80
+    r = client.post(
+        f"/api/projects/{slug}/requests/with-files",
+        data={"body": text},
+        files=[("files", ("corner.png", png_bytes(), "image/png"))],
+    )
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert out["uploads"][0]["path"] == "input/images/corner.png"
+    req = out["request"]
+    assert req["status"] == "pending" and req["source"] == "web"
+    assert req["summary"] == "Make the plate wider and round the corners more"
+    assert "like on the photo" in req["body"] and "- `input/images/corner.png`" in req["body"]
+    assert (projects / slug / "input" / "images" / "corner.png").is_file()
+
+    long_line = "word " * 40
+    r = client.post(f"/api/projects/{slug}/requests/with-files", data={"body": long_line})
+    assert r.status_code == 201
+    summary = r.json()["request"]["summary"]
+    assert summary.endswith("…") and len(summary) <= 101
+
+    before = tree(projects / slug)
+    r = client.post(
+        f"/api/projects/{slug}/requests/with-files",
+        data={"body": "  \n "},
+        files=[("files", ("corner2.png", png_bytes(), "image/png"))],
+    )
+    assert r.status_code == 400 and "empty" in r.text
+    assert tree(projects / slug) == before
+    r = client.post(
+        f"/api/projects/{slug}/requests/with-files",
+        data={"body": "x"},
+        files=[("files", ("evil.exe", b"MZ\x90\x00" * 10, "application/octet-stream"))],
+    )
+    assert r.status_code == 415
+    assert tree(projects / slug) == before
 
 
 def test_claude_run_failure(client: TestClient):

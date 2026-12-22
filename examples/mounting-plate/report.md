@@ -50,7 +50,7 @@ Orientation candidates for **plate** (✔ = used):
 |---|---|---|---|---|
 | ✔ | Geometry valid | plate | error | 1 closed solid(s) |
 | ✔ | Fits printer | plate | error | a1-mini: smallest printer that fits 80.0 × 50.0 × 5.0 mm and supports PLA |
-| ✔ | Overhangs | plate | warning | no overhang beyond 45° (max 45°) |
+| ✔ | Overhangs | plate | info | no overhang beyond 45° (max 45°) |
 | ✔ | Min wall thickness | plate | warning | estimated min wall ≈ 5.00 mm (5th percentile) ≥ 1.2 mm |
 | ✔ | Small features | plate | warning | none below 0.8 mm |
 | ℹ | First-layer chamfer | plate | info | bed outline chamfered (8 edges); 0/4 edges of openings on the bed chamfered (elephant's foot narrows them) |

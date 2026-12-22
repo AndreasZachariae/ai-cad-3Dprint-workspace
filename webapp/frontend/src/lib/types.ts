@@ -223,6 +223,9 @@ export interface ClaudeRun {
   slug: string;
   prompt: string;
   max_turns: number;
+  /** CLI alias (opus, sonnet, ...) and effort the run was started with; null: CLI default. */
+  model?: string | null;
+  effort?: string | null;
   started: string;
   status: "running" | "cancelling" | "succeeded" | "failed" | "cancelled" | "interrupted" | string;
   ended: string | null;
@@ -292,12 +295,34 @@ export interface AppConfig {
   project_statuses: ProjectStatus[];
 }
 
+export interface ClaudeModel {
+  id: string;
+  label: string;
+  /** Cost per token relative to Opus. */
+  cost: number;
+  hint: string;
+}
+
+export interface ClaudePreset {
+  model: string;
+  effort: string;
+  why: string;
+}
+
+/** What a run is for: picks the recommended model and effort (D-054). */
+export type RunKind = "new" | "change" | "change_large";
+
 export interface ClaudeInfo {
   available: boolean;
   command: string;
   max_turns: number;
   active: ClaudeRun | null;
+  /** What headless runs are charged to: the Claude plan login or an API key (D-058). */
+  billing: "plan" | "api_key";
   note: string;
+  models: ClaudeModel[];
+  efforts: { id: string; hint: string }[];
+  recommended: Record<RunKind, ClaudePreset>;
 }
 
 // --- SSE --------------------------------------------------------------------------------

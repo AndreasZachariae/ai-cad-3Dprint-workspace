@@ -56,6 +56,8 @@ class InitialRequirement(_Body):
 class RunCreate(_Body):
     instruction: str = Field(default="", max_length=4000)
     max_turns: int | None = Field(default=None, ge=1, le=500)
+    model: str | None = None  # a CLI alias from claude_runs.MODELS; None: the CLI default
+    effort: str | None = None  # low | medium | high | xhigh | max; None: the CLI default
 
 
 class RequestCreate(_Body):

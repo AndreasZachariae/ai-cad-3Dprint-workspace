@@ -231,6 +231,17 @@ def test_overhangs_ignore_bed_and_allowed_angles():
     assert meshlib.overhangs(meshlib.mesh_shape(chamfered), 45).area_mm2 == pytest.approx(0)
 
 
+def test_overhang_check_is_info_unless_the_rules_say_warning():
+    """Support is fine by default (D-056): an overhang is reported, not something to fix."""
+    assert config.print_rules().overhang_severity == "info"
+    over = meshlib.overhangs(meshlib.mesh_shape(lid()), 45)
+    check = printability.overhang_check("lid", over, 45)
+    assert (check.status, check.severity) == ("info", "info")  # a note, not a warning
+    assert "needs support" in check.message
+    strict = printability.overhang_check("lid", over, 45, "warning")
+    assert (strict.status, strict.severity) == ("fail", "warning")
+
+
 def test_validity_flags_multiple_solids():
     two = Box(5, 5, 5) + Pos(20, 0, 0) * Box(5, 5, 5)
     result, info = printability.validity("x", two, allow_multiple=False)

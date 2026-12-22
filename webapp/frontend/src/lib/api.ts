@@ -129,6 +129,17 @@ export const api = {
     ),
   addRequest: (slug: string, summary: string, body: string) =>
     request<ChangeRequest>("POST", `${P(slug)}/requests`, { summary, body }),
+  /** A change from the change dialog: text plus photos/refs saved to input/ (D-054). */
+  addRequestWithFiles: (slug: string, body: string, files: File[]) => {
+    const form = new FormData();
+    form.append("body", body);
+    for (const f of files) form.append("files", f, f.name);
+    return request<{ request: ChangeRequest; uploads: { name: string; path: string; kind: string }[] }>(
+      "POST",
+      `${P(slug)}/requests/with-files`,
+      form,
+    );
+  },
   upload: (slug: string, files: File[]) => {
     const form = new FormData();
     for (const f of files) form.append("files", f, f.name);
@@ -148,8 +159,8 @@ export const api = {
   runs: (slug: string) => request<ClaudeRun[]>("GET", `${P(slug)}/claude-runs`),
   run: (slug: string, id: string, after = 0) =>
     request<ClaudeRun>("GET", `${P(slug)}/claude-runs/${enc(id)}?after=${after}`),
-  startRun: (slug: string, instruction = "") =>
-    request<ClaudeRun>("POST", `${P(slug)}/claude-runs`, { instruction }),
+  startRun: (slug: string, opts: { instruction?: string; model?: string; effort?: string } = {}) =>
+    request<ClaudeRun>("POST", `${P(slug)}/claude-runs`, opts),
   cancelRun: (slug: string, id: string) =>
     request<ClaudeRun>("DELETE", `${P(slug)}/claude-runs/${enc(id)}`),
   text: async (slug: string, path: string) => {

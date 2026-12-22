@@ -3,7 +3,7 @@
 import { Box, Crosshair, Image, Layers, Loader2, Ruler, Scissors, SquareDashed, Tag, Triangle, FileImage, Info } from "lucide-react";
 import { useCallback, useState } from "react";
 import { fmtSize } from "@/lib/utils";
-import { useDims } from "@/dims";
+import { dimTarget, isShown, useDims } from "@/dims";
 import { useStore } from "@/store";
 import { useViewerPrefs } from "@/viewerPrefs";
 import { Button } from "../ui/button";
@@ -26,7 +26,8 @@ export function ViewerPane() {
   const hasRefs = (detail?.inputs.refs.length ?? 0) > 0;
   const build = slug ? builds[slug] : undefined;
   const dims = useDims();
-  const named = dims.slug === slug ? dims.dims.filter((d) => d.param).length : 0;
+  const mine = dims.slug === slug ? dims.dims : [];
+  const shownCount = mine.filter((d) => isShown(dims, dimTarget(d))).length;
 
   return (
     <div className="flex h-full flex-col">
@@ -58,8 +59,8 @@ export function ViewerPane() {
             <Tip content={hasRefs ? "Ghosted reference geometry (design view)" : "No reference files in input/refs"}>
               <Button size="sm" variant="toggle" on={prefs.refs && hasRefs} disabled={!hasRefs || prefs.mode !== "design"} onClick={() => prefs.set({ refs: !prefs.refs })}><Layers /> Refs</Button>
             </Tip>
-            <Tip content={dims.slug === slug && dims.dims.length ? `Dimension lines from critical_dims() with their parameter names (${named} named, design view). Hover a parameter to see its line, click a label to edit it.` : "No dimension lines: model.py has no critical_dims() (rebuild after adding them)"}>
-              <Button size="sm" variant="toggle" on={prefs.dims} disabled={prefs.mode !== "design" || !(dims.slug === slug && dims.dims.length)} onClick={() => prefs.set({ dims: !prefs.dims })}><Tag /> Dims</Button>
+            <Tip content={mine.length ? `Dimension lines from critical_dims() (design view): ${shownCount} of ${mine.length} ticked in the Parameters panel. Parameters and measured dimensions that check a requirement are on by default; tick others there to watch side effects. Off: only the line under the mouse.` : "No dimension lines: model.py has no critical_dims() (rebuild after adding them)"}>
+              <Button size="sm" variant="toggle" on={prefs.dims} disabled={prefs.mode !== "design" || !mine.length} onClick={() => prefs.set({ dims: !prefs.dims })}><Tag /> Dims{mine.length ? ` ${shownCount}/${mine.length}` : ""}</Button>
             </Tip>
             <Tip content="Clipping planes (opens the viewer's Clip tab)">
               <Button size="sm" variant="toggle" on={tab === "clip"} onClick={() => handle?.setClip(tab !== "clip")}><Scissors /> Clip</Button>
@@ -104,7 +105,7 @@ export function ViewerPane() {
                   {status.s === "loading" ? "Loading model…" : status.s === "empty" ? "No model yet: build the project (Rebuild) or let Claude generate it." : `Viewer error: ${status.m}`}
                 </div>
               )}
-              <DimOverlay handle={handle} slug={slug} active={status.s === "ready" && prefs.tab === "3d" && prefs.mode === "design"} showAll={prefs.dims} />
+              <DimOverlay handle={handle} slug={slug} active={status.s === "ready" && prefs.tab === "3d" && prefs.mode === "design"} master={prefs.dims} />
               {status.s === "ready" && <BBoxOverlay />}
             </div>
             {prefs.tab === "drawing" && <DrawingView />}

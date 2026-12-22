@@ -1,14 +1,16 @@
 // Status (spec §13.2/§13.3): check summary, iteration, pending requests, the Claude run
-// button (+ cancel, live log in the viewer pane), the VS Code fallback and downloads.
-import { Bot, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleX, Copy, Download, FileDown, MessageSquarePlus, Square } from "lucide-react";
+// button (opens the change dialog, D-054; cancel; live log in the viewer pane), the VS Code
+// fallback and downloads.
+import { Bot, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleX, Copy, Download, FileDown, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import type { ReportCheck } from "@/lib/types";
 import { buildErrorText, cn, copyText, fmtNum, fmtTime } from "@/lib/utils";
 import { useStore } from "@/store";
+import { ChangeDialog } from "../ChangeDialog";
+import { runModelText } from "../ClaudeOptions";
 import { CheckCounts } from "../status";
 import { Button } from "../ui/button";
-import { Input, Textarea } from "../ui/input";
 import { Section } from "../ui/section";
 import { Tip } from "../ui/tooltip";
 
@@ -92,38 +94,17 @@ function CheckLine({ c }: { c: ReportCheck }) {
 }
 
 function ClaudeBox() {
-  const { detail, claude, run, act, setLogOpen, reloadDetail, notify } = useStore();
-  const [instruction, setInstruction] = useState("");
-  const [showInstr, setShowInstr] = useState(false);
-  const [reqText, setReqText] = useState("");
-  const [addingReq, setAddingReq] = useState(false);
+  const { detail, claude, run, act, setLogOpen, notify } = useStore();
+  const [dialog, setDialog] = useState(false);
   if (!detail) return null;
   const pending = detail.requests.filter((r) => r.status === "pending");
   const mine = run && run.slug === detail.slug ? run : null;
   const running = mine && (mine.status === "running" || mine.status === "cancelling");
-  const otherBusy = claude?.active && claude.active.slug !== detail.slug;
-  const canStart = Boolean(claude?.available) && !running && !otherBusy && (pending.length > 0 || instruction.trim() !== "");
   const placeholder = detail.project && detail.summary.build === "never";
+  const lastModel = mine ? runModelText(claude, mine.events) : null;
 
-  const start = async () => {
-    const r = await act(() => api.startRun(detail.slug, instruction.trim()));
-    if (r) {
-      setInstruction("");
-      setShowInstr(false);
-      setLogOpen(true);
-    }
-  };
   const cancel = async () => {
     if (mine) await act(() => api.cancelRun(detail.slug, mine.id), "Cancelling the Claude run");
-  };
-  const addRequest = async () => {
-    const [summary, ...rest] = reqText.trim().split("\n");
-    const ok = await act(() => api.addRequest(detail.slug, summary.slice(0, 200), [summary, ...rest].join("\n")), "Change request added");
-    if (ok) {
-      setReqText("");
-      setAddingReq(false);
-      reloadDetail();
-    }
   };
   const copy = async () => {
     await copyText(detail.claude_command);
@@ -134,9 +115,6 @@ function ClaudeBox() {
     <div className="mt-2 flex flex-col gap-1.5 border-t border-border pt-2">
       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
         <span>{pending.length} pending request{pending.length === 1 ? "" : "s"}</span>
-        <button type="button" className="flex items-center gap-1 hover:text-foreground" onClick={() => setAddingReq(!addingReq)}>
-          <MessageSquarePlus className="size-3" /> request
-        </button>
       </div>
       {pending.length > 0 && (
         <ul className="flex flex-col gap-0.5">
@@ -148,41 +126,17 @@ function ClaudeBox() {
           ))}
         </ul>
       )}
-      {addingReq && (
-        <div className="flex flex-col gap-1">
-          <Textarea rows={3} value={reqText} onChange={(e) => setReqText(e.target.value)} placeholder={"Change request for Claude: first line is the summary"} autoFocus />
-          <div className="flex justify-end gap-1">
-            <Button size="sm" variant="outline" onClick={() => setAddingReq(false)}>Cancel</Button>
-            <Button size="sm" onClick={addRequest} disabled={!reqText.trim()}>Add request</Button>
-          </div>
-        </div>
-      )}
-      {showInstr && (
-        <Input value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="Extra instruction for this run (optional)" />
-      )}
       <div className="flex flex-wrap items-center gap-1">
         {running ? (
           <Button variant="danger" onClick={cancel} disabled={mine?.status === "cancelling"}>
             <Square /> {mine?.status === "cancelling" ? "Cancelling…" : "Cancel Claude run"}
           </Button>
         ) : (
-          <Tip
-            content={
-              !claude?.available ? "Claude Code CLI not found in the container" :
-              otherBusy ? `Claude is working on ${claude?.active?.slug} (one run at a time)` :
-              !pending.length && !instruction.trim() ? "Nothing to apply: add a requirement, a request or an instruction" :
-              `Runs “${detail.claude_command}” headless (max ${claude?.max_turns} turns)`
-            }
-          >
-            <span>
-              <Button onClick={start} disabled={!canStart}>
-                <Bot /> {placeholder ? "Generate with Claude" : "Apply changes with Claude"}
-              </Button>
-            </span>
+          <Tip content="Describe a change (long text, photos), see and pick the model and effort, then apply it with Claude or save it as a request">
+            <Button onClick={() => setDialog(true)}>
+              <Bot /> {placeholder ? "Generate with Claude…" : pending.length ? `Apply changes with Claude… (${pending.length} pending)` : "Apply changes with Claude…"}
+            </Button>
           </Tip>
-        )}
-        {!running && (
-          <Button variant="ghost" size="sm" onClick={() => setShowInstr(!showInstr)}>+ instruction</Button>
         )}
         <Tip content="Fallback: copy the command for the Claude chat in VS Code">
           <Button variant="outline" size="sm" onClick={copy}>
@@ -191,11 +145,11 @@ function ClaudeBox() {
         </Tip>
       </div>
       {mine && (
-        <button type="button" className="self-start text-[11px] text-muted-foreground hover:underline" onClick={() => setLogOpen(true)}>
-          last run: {mine.status} · {mine.events.length} events — show log
+        <button type="button" className="self-start text-left text-[11px] text-muted-foreground hover:underline" onClick={() => setLogOpen(true)}>
+          last run: {mine.status}{lastModel ? ` · ${lastModel}` : ""} · {mine.events.length} events — show log
         </button>
       )}
-      {claude?.note && !claude.available && <p className="text-[11px] text-muted-foreground">{claude.note}</p>}
+      <ChangeDialog open={dialog} onOpenChange={setDialog} />
     </div>
   );
 }

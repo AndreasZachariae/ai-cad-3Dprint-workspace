@@ -38,6 +38,14 @@ projects/<slug>/    local (gitignored) unless the slug starts with example-
 - `project.yaml` schema: spec §8.2 and `cadlib/schema.py`. Requirement ids (`R1`, `R2`, ...)
   are stable and never reused; remove a requirement with `status: archived`. Requirements
   Claude infers get `source: claude` (shown as *proposed* until the owner confirms).
+- Requirement `text` is **concise but complete**: the owner reads every word in the web UI
+  to spot hidden faults, so nothing that matters for the decision may be missing, and nothing
+  else should be there (D-055). Lead with what must hold and its numbers; keep each
+  assumption and limit the owner must judge ("size assumed, not measured: 163 × 105 mm").
+  Leave out filler, repeated context, arithmetic ("31 + 2 × 0.075"), parameter names and how
+  the model solves it; verification goes into `evidence`. Usually one sentence, at most two
+  or three; split a requirement that covers several things. The owner's full words stay in
+  `requirements.md`.
 - Check types: `bbox`, `dimension`, `clearance`, `hole`, `ref_clearance`, `load` (D-024).
   Values are `param:<name>` or `measure:<name>`. The build computes requirement status into
   `report.json`; `project.yaml` keeps the *declared* status, which matters only for
@@ -106,6 +114,11 @@ list the blockers and propose options. Do not keep going.
 - Design vs. print orientation: STEP is design orientation; STL is print orientation, chosen
   per part by `print.orientation` (`auto` ranks candidates, D-028). Do not rotate the model
   to "help" printing; set `orientation` instead, or let `auto` decide and read its rationale.
+- Overhangs are **info, not a problem to fix** (`overhang_severity: info` in
+  `print_rules.yaml`, D-056): printing with support is fine. Avoid support only when it costs
+  nothing (a chamfer instead of a flat ceiling, a better orientation); never weaken, distort
+  or complicate the part, or spend a round, just to remove it. Say in the reply where support
+  is needed.
 - Every `load` requirement needs an `analysis()` load case, or it stays unverifiable.
 - Reference geometry: `cadlib.project.load_ref("<file>.step")` (input/refs).
 - Pattern sources: the golden examples, `toolchain/third_party/text-to-cad/references/`.

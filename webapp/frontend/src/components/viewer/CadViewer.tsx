@@ -28,6 +28,10 @@ export interface ViewerHandle {
   setView: (dir: string) => void;
   /** The current camera, for the dimension overlay; null before the first render. */
   projection: () => Projection | null;
+  /** Called right after every frame the viewer paints (same task as the WebGL draw), so an
+   * overlay can follow the camera without lagging a frame behind (D-057). Returns an
+   * unsubscribe function. */
+  onRender: (cb: () => void) => () => void;
 }
 
 function multiply(a: ArrayLike<number>, b: ArrayLike<number>): number[] {
@@ -133,6 +137,17 @@ export function CadViewer(props: Props) {
     const viewer = new Viewer(display, displayOptions as never, null, null);
     displayRef.current = display;
     viewerRef.current = viewer;
+    // three-cad-viewer calls onAfterRender at the end of each paint (it survives clear()).
+    const renderListeners = new Set<() => void>();
+    viewer.onAfterRender = () => {
+      for (const cb of renderListeners) {
+        try {
+          cb();
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    };
     propsRef.current.onHandle({
       setTool: (name, on) => {
         if (viewer.ready) display.setTool(name, on);
@@ -153,6 +168,10 @@ export function CadViewer(props: Props) {
         const rect = canvas.getBoundingClientRect();
         const key = matrix.map((v) => v.toFixed(5)).join(",") + `|${rect.left},${rect.top},${rect.width},${rect.height}`;
         return { matrix, rect, key };
+      },
+      onRender: (cb) => {
+        renderListeners.add(cb);
+        return () => renderListeners.delete(cb);
       },
     });
 
@@ -176,6 +195,8 @@ export function CadViewer(props: Props) {
       ro.disconnect();
       cancelAnimationFrame(raf);
       for (const u of unsubs) u();
+      viewer.onAfterRender = null;
+      renderListeners.clear();
       propsRef.current.onHandle(null);
       try {
         viewer.dispose();

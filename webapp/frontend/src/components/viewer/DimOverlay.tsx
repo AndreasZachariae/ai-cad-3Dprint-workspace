@@ -1,12 +1,16 @@
-// Dimension lines with parameter names over the 3D viewer (D-052). The lines come from
-// critical_dims() in model.py (output/viewer/dims.json, design coordinates); this overlay
-// projects them with the viewer's camera and redraws only when the camera or the canvas
-// moved. SVG on top of the canvas, so the labels stay sharp and readable at any zoom.
-// Hovering a label highlights its parameter in the panel; a click jumps to its slider.
-import { useEffect, useRef, useState } from "react";
-import { focusParam, setHoverParam, useDims } from "@/dims";
+// Dimension lines with names over the 3D viewer (D-052, D-057). The lines come from
+// critical_dims() in model.py (output/viewer/dims.json, design coordinates). SVG on top of
+// the canvas, so the labels stay sharp, readable and clickable at any zoom.
+//
+// Which lines: the ones ticked in the Parameters panel (by default parameters and measured
+// dimensions that check a requirement) plus the one under the mouse. React renders the elements and their
+// styles; their positions are written directly into the DOM by redraw(), which runs in the
+// same task as the viewer's own WebGL paint (ViewerHandle.onRender) — so the lines move with
+// the model instead of trailing it by a React render — and after every React commit.
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { dimKey, dimTarget, dimTitle, focusTarget, isIndirect, isShown, setHover, useDims } from "@/dims";
 import type { SceneDim } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, fmtNum } from "@/lib/utils";
 import type { Projection, ViewerHandle } from "./CadViewer";
 
 type V3 = [number, number, number];
@@ -17,14 +21,16 @@ interface Props {
   slug: string;
   /** Design view, 3D tab, model ready. */
   active: boolean;
-  /** The Dims toggle: all lines; otherwise only the hovered parameter's. */
-  showAll: boolean;
+  /** The Dims toggle: the ticked lines; otherwise only the one under the mouse. */
+  master: boolean;
 }
 
 interface Frame {
   proj: Projection;
   box: DOMRect;
 }
+
+type Tone = "measured" | "param" | "hover";
 
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a: V3): V3 => {
@@ -55,93 +61,153 @@ function circle(c: V3, axis: V3, d: number, n = 32): V3[] {
   });
 }
 
-export function DimOverlay({ handle, slug, active, showAll }: Props) {
-  const { dims, slug: dimsSlug, hover } = useDims();
+function tone(k: Tone): string {
+  return k === "hover" ? "text-orange-500" : k === "param" ? "text-primary" : "text-slate-500";
+}
+
+export function DimOverlay({ handle, slug, active, master }: Props) {
+  const st = useDims();
   const box = useRef<HTMLDivElement>(null);
-  const [frame, setFrame] = useState<Frame | null>(null);
-  const shown = active && dimsSlug === slug ? dims.filter((d) => showAll || (hover !== null && d.param === hover)) : [];
-  const any = shown.length > 0;
+  const mine = active && st.slug === slug ? st.dims : [];
+  const items = mine.filter((d) => {
+    const t = dimTarget(d);
+    return (master && isShown(st, t)) || st.hover === t;
+  });
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
-  useEffect(() => {
-    if (!handle || !any) return;
-    let raf = 0;
-    let last = "";
-    const tick = () => {
-      const proj = handle.projection();
-      const b = box.current?.getBoundingClientRect();
-      if (proj && b) {
-        const key = `${proj.key}|${b.left},${b.top},${b.width},${b.height}`;
-        if (key !== last) {
-          last = key;
-          setFrame({ proj, box: b });
-        }
+  const redraw = useCallback(() => {
+    const el = box.current;
+    const list = itemsRef.current;
+    if (!el || !handle || !list.length) return;
+    const proj = handle.projection();
+    if (!proj) {
+      el.style.visibility = "hidden";
+      return;
+    }
+    el.style.visibility = "";
+    const f: Frame = { proj, box: el.getBoundingClientRect() };
+    const groups = el.querySelectorAll<SVGGElement>("g[data-dim]");
+    const labels = el.querySelectorAll<HTMLElement>("[data-dim-label]");
+    const geos = list.map((d) => geometry(f, d));
+    // Read every label width before writing any position (one layout per frame).
+    const widths = Array.from(labels, (b, i) => b.offsetWidth || 7 * (list[i]?.text.length ?? 6) + 10);
+    const spots = spread(geos.map((g, i) => (g ? { ...clampLabel(g.label, f), w: widths[i], align: g.align } : null)));
+    geos.forEach((g, i) => {
+      const grp = groups[i];
+      const lab = labels[i];
+      if (!grp || !lab) return;
+      if (!g) {
+        grp.style.display = "none";
+        lab.style.display = "none";
+        return;
       }
-      raf = requestAnimationFrame(tick);
+      grp.style.display = "";
+      lab.style.display = "";
+      writeGeometry(grp, g);
+      const s = spots[i]!;
+      lab.style.left = `${s.left}px`;
+      lab.style.top = `${s.top}px`;
+    });
+  }, [handle]);
+
+  // Every frame the viewer paints, and whenever the overlay box changes size.
+  useEffect(() => {
+    if (!handle) return;
+    const off = handle.onRender(redraw);
+    const ro = new ResizeObserver(redraw);
+    if (box.current) ro.observe(box.current);
+    return () => {
+      off();
+      ro.disconnect();
     };
-    tick();
-    return () => cancelAnimationFrame(raf);
-  }, [handle, any]);
+  }, [handle, redraw]);
+  // After every React commit (other lines, hover styles), before the browser paints.
+  useLayoutEffect(redraw);
 
-  if (!any || !frame) return <div ref={box} className="pointer-events-none absolute inset-0" />;
-  const items = shown.map((d) => ({ d, g: geometry(frame, d) })).filter((x) => x.g !== null) as { d: SceneDim; g: Geometry }[];
-  const spots = spread(items.map(({ d, g }) => ({ ...clampLabel(g.label, frame), w: 7 * d.text.length + 10, align: g.align })));
-
+  const toneOf = (d: SceneDim): Tone => (st.hover === dimTarget(d) ? "hover" : d.param ? "param" : "measured");
   return (
     <div ref={box} className="pointer-events-none absolute inset-0 overflow-hidden" data-testid="dim-overlay">
-      <svg className="absolute inset-0 h-full w-full">
-        <defs>
-          {(["plain", "param", "hover"] as const).map((k) => (
-            <marker key={k} id={`dim-arrow-${k}`} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" className={tone(k)}>
-              <path d="M0,1 L10,5 L0,9 z" fill="currentColor" />
-            </marker>
-          ))}
-        </defs>
-        {items.map(({ d, g }) => {
-          const k = d.param && d.param === hover ? "hover" : d.param ? "param" : "plain";
-          const dim = hover !== null && d.param !== hover;
-          return (
-            <g key={`${d.part}/${d.name}`} className={cn(tone(k), dim && "opacity-30")} stroke="currentColor" fill="none">
-              {g.ext.map(([a, b], i) => (
-                <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={0.8} strokeDasharray="3 2" opacity={0.7} />
-              ))}
-              {g.line && (
-                <line x1={g.line[0][0]} y1={g.line[0][1]} x2={g.line[1][0]} y2={g.line[1][1]} strokeWidth={k === "hover" ? 2 : 1.3} markerStart={`url(#dim-arrow-${k})`} markerEnd={`url(#dim-arrow-${k})`} />
-              )}
-              {g.rings.map((ring, i) => (
-                <polyline key={i} points={ring.map((p) => p.join(",")).join(" ")} strokeWidth={k === "hover" ? 2 : 1.3} />
-              ))}
-              {g.leader && <line x1={g.leader[0][0]} y1={g.leader[0][1]} x2={g.leader[1][0]} y2={g.leader[1][1]} strokeWidth={1} />}
-            </g>
-          );
-        })}
-      </svg>
-      {items.map(({ d, g }, i) => {
-        const k = d.param && d.param === hover ? "hover" : d.param ? "param" : "plain";
-        const dim = hover !== null && d.param !== hover;
+      {items.length > 0 && (
+        <svg className="absolute inset-0 h-full w-full">
+          <defs>
+            {(["measured", "param", "hover"] as const).map((k) => (
+              <marker key={k} id={`dim-arrow-${k}`} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" className={tone(k)}>
+                <path d="M0,1 L10,5 L0,9 z" fill="currentColor" />
+              </marker>
+            ))}
+          </defs>
+          {items.map((d) => {
+            const k = toneOf(d);
+            const faded = st.hover !== null && k !== "hover";
+            const width = k === "hover" ? 2 : 1.3;
+            return (
+              <g key={dimKey(d)} data-dim className={cn(tone(k), faded && "opacity-30")} stroke="currentColor" fill="none">
+                {d.kind === "linear" ? (
+                  <>
+                    <line data-r="e0" strokeWidth={0.8} strokeDasharray="3 2" opacity={0.7} />
+                    <line data-r="e1" strokeWidth={0.8} strokeDasharray="3 2" opacity={0.7} />
+                    <line data-r="line" strokeWidth={width} strokeDasharray={d.param ? undefined : "6 2"} markerStart={`url(#dim-arrow-${k})`} markerEnd={`url(#dim-arrow-${k})`} />
+                  </>
+                ) : (
+                  <>
+                    {(d.centers ?? []).map((_, i) => (
+                      <polyline key={i} data-r={`ring${i}`} strokeWidth={width} />
+                    ))}
+                    <line data-r="leader" strokeWidth={1} />
+                  </>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      {items.map((d) => {
+        const k = toneOf(d);
+        const faded = st.hover !== null && k !== "hover";
+        const target = dimTarget(d);
+        const title = dimTitle(d);
+        const was = st.changed[dimKey(d)];
+        const label = d.param ? d.text : [title, d.text].filter(Boolean).join(" ");
         return (
           <button
-            key={`${d.part}/${d.name}`}
+            key={dimKey(d)}
             type="button"
+            data-dim-label
+            aria-label={label}
             className={cn(
-              "absolute -translate-y-1/2 rounded border bg-background/90 px-1 font-mono text-[11px] leading-4 whitespace-nowrap shadow-sm",
-              d.param ? "pointer-events-auto cursor-pointer" : "",
-              k === "hover" ? "z-10 border-orange-500 font-semibold text-orange-600" : k === "param" ? "border-primary/40 text-primary" : "border-border text-muted-foreground",
-              g.align === "center" && "-translate-x-1/2",
-              dim && "opacity-40",
+              "pointer-events-auto absolute flex -translate-y-1/2 cursor-pointer items-center gap-1 rounded border bg-background/90 px-1 font-mono text-[11px] leading-4 whitespace-nowrap shadow-sm",
+              k === "hover" ? "z-10 border-orange-500 font-semibold text-orange-600" : k === "param" ? "border-primary/40 text-primary" : "border-slate-400/60 border-dashed text-slate-600",
+              d.kind === "linear" && "-translate-x-1/2",
+              was !== undefined && k !== "hover" && "ring-2 ring-warn/60",
+              faded && "opacity-40",
             )}
-            style={{ left: spots[i].left, top: spots[i].top }}
-            title={d.param ? `Parameter ${d.param}${d.requirement ? ` · ${d.requirement}` : ""}: click to edit it` : d.requirement ?? d.name}
-            onMouseEnter={() => d.param && setHoverParam(d.param)}
-            onMouseLeave={() => d.param && setHoverParam(null)}
-            onClick={() => d.param && focusParam(d.param)}
-            tabIndex={d.param ? 0 : -1}
+            title={labelTip(d, was)}
+            onMouseEnter={() => setHover(target)}
+            onMouseLeave={() => setHover(null)}
+            onClick={() => focusTarget(target)}
           >
-            {d.text}
+            {d.requirement && <span className="rounded bg-muted px-0.5 font-sans text-[9px] text-muted-foreground">{d.requirement}</span>}
+            {label}
           </button>
         );
       })}
     </div>
   );
+}
+
+function labelTip(d: SceneDim, was: number | undefined): string {
+  const lines: string[] = [];
+  if (d.param) {
+    lines.push(`Parameter ${d.param}: click to edit it.`);
+    if (isIndirect(d)) lines.push(`${d.param} = ${fmtNum(d.param_value ?? 0, 2)} sets this line only indirectly: it measures ${fmtNum(d.value, 2)}.`);
+  } else {
+    lines.push(`${dimTitle(d) ?? "Dimension"}: measured from the model, not a parameter.`);
+    lines.push("No slider sets it directly; it follows from the parameters. Click to find it in the panel.");
+  }
+  if (d.requirement) lines.push(`Requirement ${d.requirement}.`);
+  if (was !== undefined) lines.push(`Changed by the last rebuild: was ${fmtNum(was, 2)}.`);
+  return lines.join("\n");
 }
 
 /** Keep a label on the visible canvas (a line may run off it), clear of the viewer's tree
@@ -156,10 +222,11 @@ function clampLabel(p: P2, f: Frame): { left: number; top: number } {
 }
 
 /** Move a label down by one row while it covers an earlier one (at most 4 rows). */
-function spread(labels: { left: number; top: number; w: number; align: "center" | "left" }[]) {
+function spread(labels: ({ left: number; top: number; w: number; align: "center" | "left" } | null)[]) {
   const H = 17;
   const boxes: [number, number, number, number][] = [];
   return labels.map((l) => {
+    if (!l) return null;
     const x0 = l.align === "center" ? l.left - l.w / 2 : l.left;
     let top = l.top;
     for (let n = 0; n < 4; n++) {
@@ -170,10 +237,6 @@ function spread(labels: { left: number; top: number; w: number; align: "center" 
     boxes.push([x0, top - H / 2, x0 + l.w, top + H / 2]);
     return { left: l.left, top };
   });
-}
-
-function tone(k: "plain" | "param" | "hover"): string {
-  return k === "hover" ? "text-orange-500" : k === "param" ? "text-primary" : "text-muted-foreground";
 }
 
 interface Geometry {
@@ -207,3 +270,22 @@ function geometry(f: Frame, d: SceneDim): Geometry | null {
   return null;
 }
 
+const f1 = (n: number) => n.toFixed(1);
+
+function setLine(el: Element | null, seg: [P2, P2] | null | undefined): void {
+  if (!el || !seg) return;
+  el.setAttribute("x1", f1(seg[0][0]));
+  el.setAttribute("y1", f1(seg[0][1]));
+  el.setAttribute("x2", f1(seg[1][0]));
+  el.setAttribute("y2", f1(seg[1][1]));
+}
+
+/** Write a dimension's projected geometry into its SVG group (elements made by React). */
+function writeGeometry(grp: SVGGElement, g: Geometry): void {
+  const q = (r: string) => grp.querySelector(`[data-r="${r}"]`);
+  setLine(q("e0"), g.ext[0]);
+  setLine(q("e1"), g.ext[1]);
+  setLine(q("line"), g.line);
+  setLine(q("leader"), g.leader);
+  g.rings.forEach((ring, i) => q(`ring${i}`)?.setAttribute("points", ring.map((p) => `${f1(p[0])},${f1(p[1])}`).join(" ")));
+}

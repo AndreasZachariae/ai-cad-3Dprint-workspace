@@ -1,7 +1,7 @@
 """Headless Claude runs from the web UI (spec §10.4, §13.3; M6 task 6).
 
     claude -p "/cad-apply <slug>[ <instruction>]" --output-format stream-json --verbose \
-           --permission-mode acceptEdits --max-turns <N>
+           --permission-mode acceptEdits --max-turns <N> [--model <m>] [--effort <e>]
 
 runs in the repository root, so `.claude/settings.json` (permissions, guard hook) and
 CLAUDE.md apply as in VS Code. Flags verified against Claude Code 2.1.353 (decisions D-038).
@@ -11,6 +11,9 @@ One run per project and one globally (both enforced in the backend process; a lo
 `output/runs/<id>.stream.jsonl`, the condensed log as `<id>.log.jsonl` and the metadata as
 `<id>.json`; `cad build` keeps `output/runs/`. Cancel sends SIGTERM to the run's process
 group, then SIGKILL after a grace period.
+
+Model and effort are chosen per run in the web UI (decisions D-054); `/api/claude` lists the
+choices and the recommended preset per kind of run, so the UI always shows what will run.
 """
 
 from __future__ import annotations
@@ -38,11 +41,105 @@ STREAM_LIMIT = 32 * 1024 * 1024  # one stream-json line can hold a whole file re
 PREVIEW_CHARS = 400
 TEXT_CHARS = 4000
 CANCEL_GRACE_S = 5.0
-SDK_CREDIT_NOTE = (
-    "Headless runs (`claude -p`) on a subscription plan draw from the separate monthly Agent "
-    "SDK credit (since 2026-06-15), not from the interactive limits. Alternative: copy the "
-    "command into the Claude Code chat in VS Code."
-)
+# Credentials that make `claude -p` bill an API account instead of the Claude plan login
+# (code.claude.com/docs/en/authentication: in `-p` mode an API key is always used when set).
+API_KEY_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+
+
+def billing(env: dict[str, str] | None = None) -> dict[str, str]:
+    """What a headless run is charged to, for the note in the web UI (decisions D-058).
+
+    With the Claude plan login (no API key in the server's environment) `claude -p` counts
+    against the same usage limits as Claude Code in VS Code: no API, no extra charge unless
+    the plan has usage credits (extra usage) turned on. With an API key it bills that key.
+    """
+    env = os.environ if env is None else env
+    key = next((v for v in API_KEY_VARS if env.get(v)), None)
+    if key:
+        return {
+            "billing": "api_key",
+            "note": f"{key} is set for the server, so Claude runs are billed to that API "
+            "account at API prices, not to your Claude plan. Unset it and restart `cad serve` "
+            "to use your plan.",
+        }
+    return {
+        "billing": "plan",
+        "note": "Runs use your Claude Code login, like the chat in VS Code: they count against "
+        "the same plan usage limits (5-hour and weekly) and cost nothing extra, unless usage "
+        "credits (extra usage) are turned on for your plan. Larger models use the limits "
+        "faster (× usage: relative to Opus, from the API prices).",
+    }
+
+
+# Model aliases of the Claude Code CLI (`--model`): each names the latest model of its
+# line, so the run log's init event shows the exact model id. `cost`: price per token
+# relative to Opus (API list prices, 2026-11); on a Claude plan the same ratio says how much
+# faster a model uses the usage limits.
+MODELS: list[dict[str, Any]] = [
+    {
+        "id": "fable",
+        "label": "Fable",
+        "cost": 2.0,
+        "hint": "most capable; uses about 2x as much as Opus. For hard geometry Opus got wrong.",
+    },
+    {
+        "id": "opus",
+        "label": "Opus",
+        "cost": 1.0,
+        "hint": "strong and the standard choice for modelling and changes.",
+    },
+    {
+        "id": "sonnet",
+        "label": "Sonnet",
+        "cost": 0.5,
+        "hint": "faster, half the usage of Opus. Fine for small, well-described changes.",
+    },
+    {
+        "id": "haiku",
+        "label": "Haiku",
+        "cost": 0.025,
+        "hint": "cheapest and fastest; only for trivial edits (a value, a text).",
+    },
+]
+MODEL_IDS = tuple(m["id"] for m in MODELS)
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORT_HINTS = {
+    "low": "quick, few tool calls; trivial edits only",
+    "medium": "balanced; enough for most changes",
+    "high": "thorough; new models, photos, several requests",
+    "xhigh": "very thorough; slower, more tokens",
+    "max": "no limit on thinking; slowest and most expensive",
+}
+# The preset the web UI selects first, per kind of run. The owner can change it per run.
+RECOMMENDED: dict[str, dict[str, str]] = {
+    "new": {
+        "model": "opus",
+        "effort": "high",
+        "why": "A first model from scratch: reading the photos, choosing the geometry and up "
+        "to 5 build rounds need careful reasoning.",
+    },
+    "change": {
+        "model": "opus",
+        "effort": "medium",
+        "why": "A small, well-described change: Opus at medium effort is enough; choose high "
+        "if a run misses the point.",
+    },
+    "change_large": {
+        "model": "opus",
+        "effort": "high",
+        "why": "Photos, a long description or several requests: Opus at high effort reads "
+        "and checks more before it edits.",
+    },
+}
+
+
+def claude_options() -> dict[str, Any]:
+    """Choices and recommended presets for `/api/claude`."""
+    return {
+        "models": MODELS,
+        "efforts": [{"id": e, "hint": EFFORT_HINTS[e]} for e in EFFORTS],
+        "recommended": RECOMMENDED,
+    }
 
 
 class RunBusy(RuntimeError):
@@ -62,8 +159,14 @@ def prompt_for(slug: str, instruction: str = "") -> str:
     return f"/cad-apply {slug}" + (f" {instruction}" if instruction else "")
 
 
-def claude_command(base: list[str], prompt: str, max_turns: int) -> list[str]:
-    return [
+def claude_command(
+    base: list[str],
+    prompt: str,
+    max_turns: int,
+    model: str | None = None,
+    effort: str | None = None,
+) -> list[str]:
+    cmd = [
         *base,
         "-p",
         prompt,
@@ -75,6 +178,11 @@ def claude_command(base: list[str], prompt: str, max_turns: int) -> list[str]:
         "--max-turns",
         str(max_turns),
     ]
+    if model:
+        cmd += ["--model", model]
+    if effort:
+        cmd += ["--effort", effort]
+    return cmd
 
 
 # --- stream-json → condensed log ------------------------------------------------------
@@ -191,6 +299,8 @@ class Run:
     command: list[str]
     max_turns: int
     started: str
+    model: str | None = None  # CLI alias; None: the CLI's own default
+    effort: str | None = None
     status: str = "running"  # running | succeeded | failed | cancelled | interrupted
     ended: str | None = None
     exit_code: int | None = None
@@ -209,6 +319,8 @@ class Run:
             "prompt": self.prompt,
             "command": self.command,
             "max_turns": self.max_turns,
+            "model": self.model,
+            "effort": self.effort,
             "started": self.started,
             "status": self.status,
             "ended": self.ended,
@@ -248,8 +360,20 @@ class RunManager:
 
     # -- start -------------------------------------------------------------------------
 
-    def start(self, project: Project, instruction: str = "", max_turns: int | None = None) -> Run:
-        """Start a run (on the event loop). Raises RunBusy."""
+    def start(
+        self,
+        project: Project,
+        instruction: str = "",
+        max_turns: int | None = None,
+        model: str | None = None,
+        effort: str | None = None,
+    ) -> Run:
+        """Start a run (on the event loop). Raises RunBusy, ValueError (unknown model or
+        effort) and FileNotFoundError (no CLI)."""
+        if model is not None and model not in MODEL_IDS:
+            raise ValueError(f"unknown model {model!r}: one of {', '.join(MODEL_IDS)}")
+        if effort is not None and effort not in EFFORTS:
+            raise ValueError(f"unknown effort {effort!r}: one of {', '.join(EFFORTS)}")
         if project.slug in self.active:
             raise RunBusy(f"a Claude run for {project.slug} is already running")
         if self.active:
@@ -263,16 +387,28 @@ class RunManager:
             id=f"{dt.datetime.now():%Y%m%dT%H%M%S}-{secrets.token_hex(2)}",
             slug=project.slug,
             prompt=prompt,
-            command=claude_command(self.claude_cmd, prompt, turns),
+            command=claude_command(self.claude_cmd, prompt, turns, model, effort),
             max_turns=turns,
             started=_now(),
+            model=model,
+            effort=effort,
         )
         self.active[project.slug] = run
         self._projects[project.slug] = project
         runs_dir(project).mkdir(parents=True, exist_ok=True)
         self._write_meta(project, run)
         self._lock_file(project).write_text(json.dumps(run.as_dict(), indent=2), encoding="utf-8")
-        self._emit(project, run, {"kind": "status", "status": "running", "prompt": prompt})
+        self._emit(
+            project,
+            run,
+            {
+                "kind": "status",
+                "status": "running",
+                "prompt": prompt,
+                "model": model,
+                "effort": effort,
+            },
+        )
         run.task = asyncio.get_running_loop().create_task(self._run(project, run))
         return run
 

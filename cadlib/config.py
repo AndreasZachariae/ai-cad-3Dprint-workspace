@@ -150,6 +150,9 @@ class PrintRules(_Strict):
     min_wall_mm: float = Field(gt=0)
     min_feature_mm: float = Field(gt=0)
     max_overhang_deg: float = Field(gt=0, lt=90)
+    # info: printing with support is fine, overhangs are reported only (D-056);
+    # warning: every overhang must be fixed or explained.
+    overhang_severity: Literal["info", "warning"] = "info"
     max_bridge_mm: float = Field(gt=0)
     clearance_mm: Fits
     hole_compensation_mm: float = Field(ge=0)
