@@ -76,11 +76,14 @@ test("open a project, the viewer renders, add a requirement", async ({ page }) =
   expect(fs.readFileSync(path.join(project, "requests", requests[0]), "utf8")).toMatch(/^status: "?pending"?$/m);
 
   // The change dialog (D-054): long text, a photo, model and effort shown; saved as a request.
+  // The panel says which model and effort the next run uses (D-059).
+  await expect(page.getByTestId("claude-next")).toContainText("Opus 5.6");
   await page.getByRole("button", { name: /Apply changes with Claude/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("claude-options")).toContainText("recommended");
   await expect(dialog.getByTestId("claude-billing")).toContainText(/usage limits|API/); // what a run is charged to (D-058)
   await expect(dialog.getByLabel("Model")).toHaveValue("opus");
+  await expect(dialog.getByTestId("claude-choice")).toContainText("claude-opus-5-6");
   const change = "Make the plate 10 mm wider\n\nThe shelf is wider than I measured, see the photo.";
   await dialog.getByLabel("What should change?").fill(change);
   await dialog.locator('input[type="file"]').setInputFiles({ name: "shelf.png", mimeType: "image/png", buffer: PNG });

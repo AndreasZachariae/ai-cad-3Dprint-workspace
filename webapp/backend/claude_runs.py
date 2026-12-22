@@ -24,9 +24,11 @@ import datetime as dt
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import signal
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -71,37 +73,51 @@ def billing(env: dict[str, str] | None = None) -> dict[str, str]:
     }
 
 
-# Model aliases of the Claude Code CLI (`--model`): each names the latest model of its
-# line, so the run log's init event shows the exact model id. `cost`: price per token
-# relative to Opus (API list prices, 2026-11); on a Claude plan the same ratio says how much
-# faster a model uses the usage limits.
+# The models offered per run (D-054, D-059). `id` is the key the web UI sends; `model` is the
+# exact model id passed to `claude --model`, so the dialog shows exactly what will run (the
+# CLI's aliases move to a new model with a CLI update, and differ between plans). `cost`:
+# price per token relative to Opus (API list prices, 2026-12); on a Claude plan the same
+# ratio says how much faster a model uses the usage limits. Opus 5.6 and Sonnet 5.6 need
+# Claude Code >= MIN_CLI.
+MIN_CLI = "2.1.354"
 MODELS: list[dict[str, Any]] = [
     {
         "id": "fable",
-        "label": "Fable",
+        "model": "claude-fable-5-2",
+        "label": "Fable 5.2",
         "cost": 2.0,
         "hint": "most capable; uses about 2x as much as Opus. For hard geometry Opus got wrong.",
     },
     {
         "id": "opus",
-        "label": "Opus",
+        "model": "claude-opus-5-6",
+        "label": "Opus 5.6",
         "cost": 1.0,
         "hint": "strong and the standard choice for modelling and changes.",
     },
     {
         "id": "sonnet",
-        "label": "Sonnet",
+        "model": "claude-sonnet-5-6",
+        "label": "Sonnet 5.6",
         "cost": 0.5,
         "hint": "faster, half the usage of Opus. Fine for small, well-described changes.",
     },
     {
         "id": "haiku",
-        "label": "Haiku",
+        "model": "claude-haiku-5-5",
+        "label": "Haiku 5.5",
         "cost": 0.025,
         "hint": "cheapest and fastest; only for trivial edits (a value, a text).",
     },
 ]
 MODEL_IDS = tuple(m["id"] for m in MODELS)
+MODEL_BY_ID = {m["id"]: m["model"] for m in MODELS}
+
+
+def _version_tuple(text: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in text.split("."))
+
+
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 EFFORT_HINTS = {
     "low": "quick, few tool calls; trivial edits only",
@@ -348,12 +364,36 @@ class RunManager:
         self.cancel_grace_s = cancel_grace_s
         self.active: dict[str, Run] = {}  # slug → run
         self._projects: dict[str, Project] = {}
+        self._cli_version: str | None = None
 
     # -- availability ------------------------------------------------------------------
 
     def available(self) -> bool:
         exe = self.claude_cmd[0]
         return bool(shutil.which(exe) or Path(exe).is_file())
+
+    def cli_version(self) -> str | None:
+        """`claude --version` ("2.1.355"), asked once; None when it cannot be read."""
+        if self._cli_version is None and self.available():
+            try:
+                out = subprocess.run(
+                    [*self.claude_cmd, "--version"],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    cwd=self.repo_root,
+                ).stdout
+            except (OSError, subprocess.SubprocessError):
+                return None
+            match = re.search(r"\b(\d+\.\d+\.\d+)\b", out)
+            self._cli_version = match.group(1) if match else ""
+        return self._cli_version or None
+
+    def cli_info(self) -> dict[str, Any]:
+        """Version of the CLI and whether it knows the offered models (MIN_CLI)."""
+        version = self.cli_version()
+        outdated = bool(version) and _version_tuple(version) < _version_tuple(MIN_CLI)
+        return {"cli_version": version, "min_cli": MIN_CLI, "cli_outdated": outdated}
 
     def is_running(self, slug: str) -> bool:
         return slug in self.active
@@ -387,7 +427,9 @@ class RunManager:
             id=f"{dt.datetime.now():%Y%m%dT%H%M%S}-{secrets.token_hex(2)}",
             slug=project.slug,
             prompt=prompt,
-            command=claude_command(self.claude_cmd, prompt, turns, model, effort),
+            command=claude_command(
+                self.claude_cmd, prompt, turns, MODEL_BY_ID[model] if model else None, effort
+            ),
             max_turns=turns,
             started=_now(),
             model=model,
@@ -406,6 +448,7 @@ class RunManager:
                 "status": "running",
                 "prompt": prompt,
                 "model": model,
+                "model_id": MODEL_BY_ID[model] if model else None,
                 "effort": effort,
             },
         )

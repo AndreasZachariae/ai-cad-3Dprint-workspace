@@ -275,6 +275,7 @@ def create_app(
             "max_turns": runs.max_turns,
             "active": active.as_dict() if active else None,
             **billing(),
+            **runs.cli_info(),
             **claude_options(),
         }
 

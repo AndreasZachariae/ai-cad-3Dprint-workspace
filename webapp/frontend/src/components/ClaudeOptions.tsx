@@ -1,6 +1,8 @@
-// Model and effort of a headless Claude run (D-054): the new-project and the change dialog
-// show which model and effort the run will use, preselect the recommended preset for the
-// kind of run (backend: claude_runs.RECOMMENDED) and let the owner pick another one.
+// Model and effort of a headless Claude run (D-054, D-059): the new-project and the change
+// dialog show which model (with its version and exact id) and effort the run will use,
+// preselect the recommended preset for the kind of run (backend: claude_runs.RECOMMENDED)
+// and let the owner pick another one. A server started before these options existed sends
+// none: then the box says the runs use the Claude Code defaults and asks for a restart.
 import { Bot, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import type { ClaudeInfo, RunEvent, RunKind } from "@/lib/types";
@@ -11,6 +13,23 @@ import { Select } from "./ui/input";
 export interface ClaudeChoice {
   model: string;
   effort: string;
+}
+
+/** Long text, photos or several requests: worth more effort (claude_runs.RECOMMENDED). */
+const LARGE_TEXT = 400;
+const MANY_REQUESTS = 3;
+
+/** Which preset fits a run: the first model, a large change or a small one. */
+export function runKind(a: { firstModel: boolean; files?: number; textLength?: number; pending: number }): RunKind {
+  if (a.firstModel) return "new";
+  return (a.files ?? 0) > 0 || (a.textLength ?? 0) > LARGE_TEXT || a.pending >= MANY_REQUESTS ? "change_large" : "change";
+}
+
+/** "Opus 5.6 · medium effort" for a preset; null when the server sends no presets. */
+export function presetText(claude: ClaudeInfo | null, kind: RunKind): string | null {
+  const preset = claude?.recommended?.[kind];
+  if (!claude?.models?.length || !preset) return null;
+  return `${modelLabel(claude, preset.model)} · ${preset.effort} effort`;
 }
 
 /** The chosen model and effort: the recommended preset until the owner picks another. */
@@ -33,7 +52,7 @@ export function useClaudeChoice(kind: RunKind) {
 export type ClaudeChoiceState = ReturnType<typeof useClaudeChoice>;
 
 export function modelLabel(claude: ClaudeInfo | null, id: string | null | undefined): string {
-  if (!id) return "CLI default";
+  if (!id) return "Claude Code default";
   return claude?.models?.find((m) => m.id === id)?.label ?? id;
 }
 
@@ -46,7 +65,22 @@ function costText(cost: number): string {
 
 export function ClaudeOptions({ choice, disabled }: { choice: ClaudeChoiceState; disabled?: boolean }) {
   const { claude } = useStore();
-  if (!claude?.models?.length || !choice.value) return null;
+  if (!claude) return null;
+  if (!claude.models?.length || !claude.efforts?.length || !choice.value) {
+    return (
+      <div className="flex flex-col gap-1 rounded-md border border-warn/40 bg-panel p-2 text-[11px]" data-testid="claude-options">
+        <span className="flex items-center gap-1.5 text-xs">
+          <Bot className="size-3.5 text-primary" />
+          <span className="font-medium">Claude</span>
+          <span>model and effort: the Claude Code defaults</span>
+        </span>
+        <span className="text-warn">
+          The running server is older than this page and cannot choose a model or effort. Restart
+          {" "}<code>cad serve</code> (Ctrl+C in its terminal, then start it again) and reload the page.
+        </span>
+      </div>
+    );
+  }
   const { value, preset } = choice;
   const model = claude.models.find((m) => m.id === value.model);
   const effort = claude.efforts.find((e) => e.id === value.effort);
@@ -91,6 +125,17 @@ export function ClaudeOptions({ choice, disabled }: { choice: ClaudeChoiceState;
           <span className="ml-auto rounded bg-ok/15 px-1.5 py-px text-[10px] text-ok">recommended</span>
         )}
       </div>
+      <p className="text-[11px]" data-testid="claude-choice">
+        Runs <b>{model?.label ?? value.model}</b>
+        {model?.model && <span className="text-muted-foreground"> ({model.model})</span>} at <b>{value.effort}</b> effort.
+      </p>
+      {claude.cli_outdated && (
+        <p className="text-[11px] text-warn">
+          Claude Code {claude.cli_version} in the container is older than {claude.min_cli}, which added Opus 5.6 and
+          Sonnet 5.6: rebuild the container, or run <code>sudo npm install -g @anthropic-ai/claude-code</code> there and
+          restart <code>cad serve</code>.
+        </p>
+      )}
       <p className="text-[11px] text-muted-foreground">
         {choice.custom ? (
           <>

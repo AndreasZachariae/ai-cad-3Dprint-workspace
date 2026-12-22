@@ -1375,3 +1375,28 @@ say Opus uses "meaningfully more of your quota" than Sonnet; no exact ratio is p
 Consequences: Nothing changes in how runs start. When the limit is reached a run stops
 like an interactive session, unless usage credits (extra usage, billed at API rates) are
 turned on for the plan; on Team plans the organization's owner controls that.
+
+## D-059 Opus 5.6 by exact model id; Claude Code 2.1.355 (2026-12-22)
+Context: Claude Code 2.1.354 added Opus 5.6 (`claude-opus-5-6`) and Sonnet 5.6
+(`claude-sonnet-5-6`) and made them what `opus` and `sonnet` mean on most plans (Enterprise
+only once an admin allows them); prices as 5.5 ($4/$20 and $2/$10 per Mtok). The container
+had 2.1.353. The owner also did not see the model and effort in the dialogs: the running
+`cad serve` predated D-054, so `/api/claude` sent no choices and the box stayed hidden.
+Decision:
+- `claude_runs.MODELS` gives each entry its exact model id and a label with the version
+  (Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5) and passes the id to `--model`, so the dialog
+  shows exactly what runs, whatever the plan maps an alias to. The run's first log event
+  records `model_id`; the init event still shows what the API ran.
+- `/api/claude` reports `cli_version` (`claude --version`, asked once per server),
+  `min_cli` 2.1.354 and `cli_outdated`; the dialog then says how to update.
+- The Claude box in the status panel names the model and effort the next run uses ("Claude
+  runs with Opus 5.6 · medium effort"). A server without the choices gets, in the panel and
+  the dialogs, a note that runs use the Claude Code defaults and that `cad serve` needs a
+  restart.
+- Claude Code in this container updated 2.1.353 → 2.1.355 with `sudo npm install -g
+  @anthropic-ai/claude-code@2.1.355` (the devcontainer feature installs it root-owned). The
+  feature stays unpinned, so a container rebuild installs the newest CLI.
+Consequences: A new model needs an entry in `MODELS` (and `MIN_CLI`) instead of following
+an alias by itself: the price of showing exactly what runs. Requests with an exact id fail
+on a plan without access to that model; the run log shows the CLI's error.
+

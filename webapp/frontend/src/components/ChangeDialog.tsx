@@ -9,16 +9,12 @@ import { api } from "@/lib/api";
 import type { RunKind } from "@/lib/types";
 import { fmtBytes } from "@/lib/utils";
 import { useStore } from "@/store";
-import { ClaudeOptions, useClaudeChoice } from "./ClaudeOptions";
+import { ClaudeOptions, runKind, useClaudeChoice } from "./ClaudeOptions";
 import { DropZone } from "./DropZone";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 import { Label, Textarea } from "./ui/input";
 import { Tip } from "./ui/tooltip";
-
-/** Long text, photos or several requests: worth more effort (claude_runs.RECOMMENDED). */
-const LARGE_TEXT = 400;
-const MANY_REQUESTS = 3;
 
 export function ChangeDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { detail, claude, run, act, setLogOpen, reloadDetail } = useStore();
@@ -27,11 +23,7 @@ export function ChangeDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [busy, setBusy] = useState(false);
   const pending = detail?.requests.filter((r) => r.status === "pending") ?? [];
   const firstModel = Boolean(detail?.project && detail.summary.build === "never");
-  const kind: RunKind = firstModel
-    ? "new"
-    : files.length > 0 || text.length > LARGE_TEXT || pending.length >= MANY_REQUESTS
-      ? "change_large"
-      : "change";
+  const kind: RunKind = runKind({ firstModel, files: files.length, textLength: text.length, pending: pending.length });
   const choice = useClaudeChoice(kind);
   const previews = useMemo(() => files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null)), [files]);
   useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)), [previews]);

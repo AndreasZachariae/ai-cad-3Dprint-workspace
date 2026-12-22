@@ -27,6 +27,9 @@ def emit(obj: dict) -> None:
 
 def main() -> int:
     args = sys.argv[1:]
+    if args == ["--version"]:
+        print(os.environ.get("FAKE_CLAUDE_VERSION", "2.1.355") + " (Claude Code)")
+        return 0
     prompt = args[args.index("-p") + 1]
     record = os.environ.get("FAKE_CLAUDE_RECORD")
     if record:

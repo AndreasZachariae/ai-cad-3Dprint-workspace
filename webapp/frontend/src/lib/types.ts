@@ -297,6 +297,9 @@ export interface AppConfig {
 
 export interface ClaudeModel {
   id: string;
+  /** The exact model id passed to `claude --model` ("claude-opus-5-6", D-059). */
+  model: string;
+  /** With the version: "Opus 5.6". */
   label: string;
   /** Cost per token relative to Opus. */
   cost: number;
@@ -318,11 +321,16 @@ export interface ClaudeInfo {
   max_turns: number;
   active: ClaudeRun | null;
   /** What headless runs are charged to: the Claude plan login or an API key (D-058). */
-  billing: "plan" | "api_key";
+  billing?: "plan" | "api_key";
   note: string;
-  models: ClaudeModel[];
-  efforts: { id: string; hint: string }[];
-  recommended: Record<RunKind, ClaudePreset>;
+  /** Missing on a server started before D-054: then nothing can be chosen. */
+  models?: ClaudeModel[];
+  efforts?: { id: string; hint: string }[];
+  recommended?: Record<RunKind, ClaudePreset>;
+  /** `claude --version` of the CLI the runs use; outdated: older than min_cli (D-059). */
+  cli_version?: string | null;
+  min_cli?: string;
+  cli_outdated?: boolean;
 }
 
 // --- SSE --------------------------------------------------------------------------------

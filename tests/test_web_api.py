@@ -621,6 +621,8 @@ def test_claude_run_with_model_and_effort(client: TestClient, tmp_path: Path):
     """The change dialog picks model and effort; the CLI gets them, the run records them."""
     info = client.get("/api/claude").json()
     assert info["recommended"]["new"]["model"] in {m["id"] for m in info["models"]}
+    # the fake answers `--version` with 2.1.355: new enough for Opus 5.6 (D-059)
+    assert (info["cli_version"], info["cli_outdated"]) == ("2.1.355", False)
     slug = "box-with-lid"
     bad = client.post(
         f"/api/projects/{slug}/claude-runs", json={"instruction": "x", "model": "gpt"}
@@ -639,11 +641,26 @@ def test_claude_run_with_model_and_effort(client: TestClient, tmp_path: Path):
     assert (run["model"], run["effort"]) == ("sonnet", "low")
     final = wait_run(client, slug, run["id"])
     argv = json.loads((tmp_path / "fake-claude.json").read_text())["argv"]
-    assert argv[argv.index("--model") + 1] == "sonnet"
+    assert argv[argv.index("--model") + 1] == "claude-sonnet-5-6"  # the exact id (D-059)
     assert argv[argv.index("--effort") + 1] == "low"
     first = final["log"][0]
     assert first["kind"] == "status" and (first["model"], first["effort"]) == ("sonnet", "low")
+    assert first["model_id"] == "claude-sonnet-5-6"
     assert client.get(f"/api/projects/{slug}/claude-runs").json()[0]["model"] == "sonnet"
+
+
+def test_outdated_claude_cli_is_flagged(
+    projects: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A CLI older than MIN_CLI does not know Opus 5.6 / Sonnet 5.6: the UI warns (D-059)."""
+    monkeypatch.setenv("FAKE_CLAUDE_VERSION", "2.1.353")
+    with TestClient(make_app(projects, tmp_path)) as c:
+        info = c.get("/api/claude").json()
+    assert (info["cli_version"], info["min_cli"], info["cli_outdated"]) == (
+        "2.1.353",
+        "2.1.354",
+        True,
+    )
 
 
 def test_change_request_with_files(client: TestClient, projects: Path):

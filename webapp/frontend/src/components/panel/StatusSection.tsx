@@ -8,7 +8,7 @@ import type { ReportCheck } from "@/lib/types";
 import { buildErrorText, cn, copyText, fmtNum, fmtTime } from "@/lib/utils";
 import { useStore } from "@/store";
 import { ChangeDialog } from "../ChangeDialog";
-import { runModelText } from "../ClaudeOptions";
+import { presetText, runKind, runModelText } from "../ClaudeOptions";
 import { CheckCounts } from "../status";
 import { Button } from "../ui/button";
 import { Section } from "../ui/section";
@@ -102,6 +102,7 @@ function ClaudeBox() {
   const running = mine && (mine.status === "running" || mine.status === "cancelling");
   const placeholder = detail.project && detail.summary.build === "never";
   const lastModel = mine ? runModelText(claude, mine.events) : null;
+  const nextModel = presetText(claude, runKind({ firstModel: Boolean(placeholder), pending: pending.length }));
 
   const cancel = async () => {
     if (mine) await act(() => api.cancelRun(detail.slug, mine.id), "Cancelling the Claude run");
@@ -144,6 +145,15 @@ function ClaudeBox() {
           </Button>
         </Tip>
       </div>
+      {!running && claude?.available && (
+        <span className="text-[11px] text-muted-foreground" data-testid="claude-next">
+          {nextModel ? (
+            <>Claude runs with <span className="text-foreground">{nextModel}</span> (recommended; change it in the dialog)</>
+          ) : (
+            <span className="text-warn">Claude runs with the Claude Code defaults: restart <code>cad serve</code> to choose model and effort</span>
+          )}
+        </span>
+      )}
       {mine && (
         <button type="button" className="self-start text-left text-[11px] text-muted-foreground hover:underline" onClick={() => setLogOpen(true)}>
           last run: {mine.status}{lastModel ? ` · ${lastModel}` : ""} · {mine.events.length} events — show log

@@ -175,6 +175,9 @@ def test_claude_options_are_consistent():
     assert models == {"fable", "opus", "sonnet", "haiku"}
     assert efforts == {"low", "medium", "high", "xhigh", "max"}
     assert set(opts["recommended"]) == {"new", "change", "change_large"}
+    exact = {m["id"]: m["model"] for m in opts["models"]}
+    assert exact["opus"] == "claude-opus-5-6" and exact["sonnet"] == "claude-sonnet-5-6"
+    assert all(m["label"].split()[-1][0].isdigit() for m in opts["models"])  # "Opus 5.6"
     for preset in opts["recommended"].values():
         assert preset["model"] in models and preset["effort"] in efforts and preset["why"]
 
