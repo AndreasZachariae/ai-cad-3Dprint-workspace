@@ -344,10 +344,14 @@ def new_project(
     material: str | None = None,
     printer: str = "auto",
     from_inbox: bool = False,
+    words: str = "",
     today: dt.date | None = None,
     root: Path | None = None,
 ) -> NewProjectResult:
-    """Scaffold projects/<slug> (or `root`/<slug>). Never overwrites an existing folder."""
+    """Scaffold projects/<slug> (or `root`/<slug>). Never overwrites an existing folder.
+
+    `words`: the owner's request, verbatim; quoted in requirements.md below the purpose.
+    """
     try:
         check_slug(slug)
     except ValueError as exc:
@@ -389,9 +393,11 @@ def new_project(
         "printer": printer,
     }
     (target / "project.yaml").write_text(_render("project.yaml.tmpl", **values), encoding="utf-8")
-    (target / "requirements.md").write_text(
-        _render("requirements.md.tmpl", **values), encoding="utf-8"
-    )
+    requirements = _render("requirements.md.tmpl", **values)
+    if words.strip():
+        quoted = "\n".join(f"> {ln}" if ln.strip() else ">" for ln in words.strip().splitlines())
+        requirements = requirements.rstrip("\n") + "\n\nThe owner's words:\n\n" + quoted + "\n"
+    (target / "requirements.md").write_text(requirements, encoding="utf-8")
     (target / "changelog.md").write_text(_render("changelog.md.tmpl", **values), encoding="utf-8")
     (target / "model.py").write_text(_render("model.py.tmpl", **values), encoding="utf-8")
     project = Project(target)

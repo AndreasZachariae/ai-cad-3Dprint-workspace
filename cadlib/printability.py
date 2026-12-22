@@ -14,7 +14,7 @@ import numpy as np
 
 from cadlib import config
 from cadlib import mesh as meshlib
-from cadlib.checks import CheckResult
+from cadlib.checks import CheckResult, cylinder_radius
 
 # --- printer selection ----------------------------------------------------------------
 
@@ -198,14 +198,12 @@ def small_features_check(
 
     # Pins and holes (half a circle or more). Small concave corner rounds are harmless:
     # the nozzle just prints a sharper corner.
+    # cylinder_radius(), not Face.radius: that is None for a trimmed cylindrical surface.
+    cylinders = [
+        (f, 2 * cylinder_radius(f)) for f in shape.faces() if f.geom_type == GeomType.CYLINDER
+    ]
     small_cyl = sorted(
-        {
-            round(2 * f.radius, 3)
-            for f in shape.faces()
-            if f.geom_type == GeomType.CYLINDER
-            and 2 * f.radius < min_feature
-            and arc_span(f) >= math.pi - 1e-6
-        }
+        {round(d, 3) for f, d in cylinders if d < min_feature and arc_span(f) >= math.pi - 1e-6}
     )
     thin = int((thickness.distances < min_feature).sum()) if len(thickness.distances) else 0
     thin_share = thin / thickness.samples if thickness.samples else 0.0

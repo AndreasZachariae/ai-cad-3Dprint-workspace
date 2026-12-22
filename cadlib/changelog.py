@@ -126,6 +126,9 @@ class Entry:
     text: str
     path: Path
     problems: list[str]
+    formatted: Any = None  # cadlib.fmt.FormatResult when model.py was formatted
+    git_tracked: bool | None = None  # None: not in a git repository
+    git_path: str = ""
 
 
 def add_entry(
@@ -136,11 +139,14 @@ def add_entry(
     rounds: int | None = None,
     wip: bool = False,
     force: bool = False,
+    format_code: bool = False,
     today: dt.date | None = None,
 ) -> Entry:
     """Prepend an iteration entry to changelog.md and return the commit message.
 
     Raises ProjectError when the report does not match the files (unless `force`).
+    `format_code`: run `ruff format` on model.py once the report is known to be current,
+    keeping the report valid without a rebuild (`cadlib.fmt`, D-060).
     """
     from cadlib.requests import list_requests
 
@@ -152,6 +158,11 @@ def add_entry(
     state = report_state(project, wip=wip)
     if state.problems and not force:
         raise ProjectError("not ready to commit:\n  - " + "\n  - ".join(state.problems))
+    formatted = None
+    if format_code and project.model_path.is_file():
+        from cadlib.fmt import format_model
+
+        formatted = format_model(project)
     n = next_iteration(project)
     handled = [r for r in list_requests(project) if r.meta.iteration == n]
     today = today or dt.date.today()
@@ -180,7 +191,23 @@ def add_entry(
     else:
         new = old.rstrip("\n") + "\n\n" + entry_text
     path.write_text(new, encoding="utf-8")
-    return Entry(n, commit_message(project.slug, n, summary, wip), entry_text, path, state.problems)
+    from cadlib.overview import git_tracked
+
+    tracked = git_tracked(project)
+    try:
+        git_path = str(project.dir.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        git_path = str(project.dir)
+    return Entry(
+        n,
+        commit_message(project.slug, n, summary, wip),
+        entry_text,
+        path,
+        state.problems,
+        formatted,
+        tracked,
+        git_path,
+    )
 
 
 def to_json(entry: Entry) -> str:
@@ -191,6 +218,16 @@ def to_json(entry: Entry) -> str:
             "changelog": str(entry.path),
             "entry": entry.text,
             "forced_past": entry.problems,
+            "git_tracked": entry.git_tracked,
+            "formatted": None
+            if entry.formatted is None
+            else {
+                "available": entry.formatted.available,
+                "reformatted": entry.formatted.reformatted,
+                "report_updated": entry.formatted.report_updated,
+                "lint": entry.formatted.lint,
+                "problem": entry.formatted.problem,
+            },
         },
         indent=2,
         ensure_ascii=False,

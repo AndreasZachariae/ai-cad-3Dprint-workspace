@@ -5,7 +5,8 @@ file inside it (e.g. `cad build examples/mounting-plate`, `cad build ${fileDirna
 Every project command prints a short summary, or JSON with `--json`.
 
 Exit codes: 0 ok · 1 checks failed (error severity) · 2 build failed or bad usage.
-`cad request` and `cad changelog` support the Claude workflow (M4, spec §10).
+`cad request` and `cad changelog` support the Claude workflow (M4, spec §10); `cad status`
+gives Claude a project's state in one call (D-060).
 `cad preview` shows a project in OCP CAD Viewer (M5, spec §12). `cad serve` starts the
 web UI (M6/M7, spec §13; `webapp/`). `cad toolchain upgrade` changes the locked toolchain with
 a full regression and rolls back on failure (M8, spec §7.3).
@@ -82,6 +83,7 @@ def cmd_new(args: argparse.Namespace) -> int:
         material=args.material,
         printer=args.printer,
         from_inbox=args.from_inbox,
+        words=args.words or "",
     )
     moved = [{"from": str(a), "to": str(b)} for a, b in result.moved]
     if args.json:
@@ -91,6 +93,17 @@ def cmd_new(args: argparse.Namespace) -> int:
     for item in moved:
         print(f"  moved {item['from']} → {item['to']}")
     print(f"Next: edit model.py and project.yaml, then `cad build {result.project.slug}`.")
+    return EXIT_OK
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    from cadlib import overview
+
+    data = overview.overview(_project(args.project))
+    if args.json:
+        _print_json(data)
+    else:
+        print(overview.text(data))
     return EXIT_OK
 
 
@@ -261,10 +274,14 @@ def cmd_request(args: argparse.Namespace) -> int:
         if args.body_file:
             body = open(args.body_file, encoding="utf-8").read()  # noqa: SIM115
         request = requests.create_request(project, args.summary, body, source=args.source)
+        if not args.no_log:
+            requests.log_words(project, request)
         if args.json:
             _print_json(request.to_dict())
         else:
             print(f"Created {request.path}")
+            if not args.no_log:
+                print("  logged the owner's words in requirements.md")
         return EXIT_OK
     if args.action == "done":
         request = requests.mark_done(project, args.file, args.result, args.iteration)
@@ -299,6 +316,7 @@ def cmd_changelog(args: argparse.Namespace) -> int:
         rounds=args.rounds,
         wip=args.wip,
         force=args.force,
+        format_code=not args.no_format,
     )
     if args.json:
         print(changelog.to_json(entry))
@@ -306,7 +324,30 @@ def cmd_changelog(args: argparse.Namespace) -> int:
     for problem in entry.problems:
         print(f"warning (forced): {problem}", file=sys.stderr)
     print(f"Wrote iter {entry.iteration} to {entry.path}")
-    print("Commit message:")
+    fmt = entry.formatted
+    if fmt is not None:
+        if fmt.problem:
+            print(f"warning: {fmt.problem}", file=sys.stderr)
+        elif not fmt.available:
+            print("note: ruff not found; model.py not formatted", file=sys.stderr)
+        elif fmt.reformatted:
+            print(
+                "model.py formatted with ruff"
+                + ("; report updated, no rebuild needed" if fmt.report_updated else "")
+            )
+        if fmt.lint:
+            print(
+                "lint findings in model.py (CI lints tracked projects only; after a fix, build "
+                "again):"
+            )
+            for line in fmt.lint:
+                print(f"  {line}")
+    if entry.git_tracked is False:
+        print("Local project (gitignored): no commit. Iteration:")
+    else:
+        if entry.git_tracked:
+            print(f"Tracked by git: `git add {entry.git_path}`, then commit with this message.")
+        print("Commit message:")
     print(entry.message)
     return EXIT_OK
 
@@ -382,8 +423,17 @@ def build_parser() -> argparse.ArgumentParser:
     new.add_argument("--material", help="PLA | PETG | ASA/ABS (config/materials.yaml)")
     new.add_argument("--printer", default="auto", help="auto | a1-mini | x1c | h2s")
     new.add_argument("--from-inbox", action="store_true", help="move inbox/ files into input/")
+    new.add_argument(
+        "--words", help="the owner's request, verbatim: quoted in requirements.md (append-only)"
+    )
     new.add_argument("--json", action="store_true")
 
+    project_cmd(
+        "status",
+        "what Claude needs before changing a project: settings, inputs, last build, unmet "
+        "requirements, pending requests in full, last changelog entry, git state",
+        timeout=False,
+    )
     b = project_cmd("build", "run model.py → exports, scene, renders, checks, report", active=True)
     b.add_argument(
         "--param", action="append", metavar="NAME=VALUE", help="override a parameter (repeatable)"
@@ -434,6 +484,9 @@ def build_parser() -> argparse.ArgumentParser:
     r_add.add_argument("--body", help="the request in the owner's words")
     r_add.add_argument("--body-file", help="read the body from a file")
     r_add.add_argument("--source", choices=["chat", "web"], default="chat")
+    r_add.add_argument(
+        "--no-log", action="store_true", help="do not append the words to requirements.md"
+    )
     r_add.add_argument("--json", action="store_true")
     r_list = req_sub.add_parser("list", help="pending requests (oldest first)")
     r_list.add_argument("project", help="slug, project folder, or a file inside it")
@@ -457,6 +510,9 @@ def build_parser() -> argparse.ArgumentParser:
     cl.add_argument("--rounds", type=int, help="build rounds used in this iteration (1-5)")
     cl.add_argument("--wip", action="store_true", help="stopped after 5 rounds with open points")
     cl.add_argument("--force", action="store_true", help="write even if the report is stale")
+    cl.add_argument(
+        "--no-format", action="store_true", help="do not format model.py with ruff (D-060)"
+    )
     cl.add_argument("--json", action="store_true")
 
     doctor = sub.add_parser("doctor", help="verify the toolchain against toolchain.lock.json")
@@ -498,6 +554,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 COMMANDS = {
     "new": cmd_new,
+    "status": cmd_status,
     "build": cmd_build,
     "check": cmd_check,
     "render": cmd_render,

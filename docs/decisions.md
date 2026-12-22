@@ -1400,3 +1400,61 @@ Consequences: A new model needs an entry in `MODELS` (and `MIN_CLI`) instead of 
 an alias by itself: the price of showing exactly what runs. Requests with an exact id fail
 on a plan without access to that model; the run log shows the CLI's error.
 
+
+## D-060 Less context per Claude run: `cad status`, review sheet, API page (2026-12-22)
+Context: The owner asked to streamline the workflow so Claude does not gather a large
+context before changing or building a model. Measured on four real web UI runs
+(`/cad-apply`, 47–75 turns, $2.0–2.9, peak context 110–145k tokens) and on a fresh baseline
+(`/cad-new` of a flashlight wall clip: 64 turns, $2.23, peak 157k; `/cad-apply` of a small
+change: 42 turns, $0.91, peak 90k). Cost is mostly cache reads: every turn re-reads the
+whole context, so both the context size and the number of calls count. Where it went:
+- Learning the `cadlib` API from its sources and other projects before the first build:
+  about half of a new model's context growth (cat `strength.py`/`hardware.py`, greps of
+  `schema.py`, `checks.py`, `drawing.py`, two example models).
+- Gathering an existing project: `ls -R`, `cad request list`, every request file,
+  `changelog.md`, `requirements.md`, `report.md` (twice per run, 10k characters each).
+- Renders: 3–5 single views per round at about 1.7k tokens each, plus an `ls` to find them.
+- `ruff` is not in the allow list: 2–8 calls per run spent on approval refusals and
+  workarounds (awk for line length), then an extra build after formatting.
+- Reading the other skill (`cad-apply`'s first-model path pointed at `/cad-new` steps).
+- A crash in the small-features check (`Face.radius` is None for a trimmed cylinder) sent
+  a run into `printability.py`.
+Decision:
+- `cad status <slug>` (`cadlib/overview.py`): settings, inputs, the last build and whether
+  `model.py`/`project.yaml` changed after it (by hash), the requirements that are not met
+  or only proposed, every pending request with its full text, the newest changelog entry,
+  and whether git tracks the project. With `model.py` and `project.yaml` it is all a change
+  needs.
+- `docs/model-api.md`: the model.py contract and every `cadlib` helper on one page (exact
+  signatures, cutter orientation, hardware and material values, check types and fields).
+  `tests/test_context.py` checks names, arguments, check fields and table values against
+  the code, so it cannot drift silently.
+- `cad build` writes `renders/<part>_sheet.png`: iso, front, top, right, and the print
+  orientation on the bed and from below with overhangs in red, in one 1568 × 1176 image.
+  It is recorded as `parts[].files.review_sheet` and left out of `report.renders` (the web
+  UI's gallery already shows the single views).
+- The build summary carries what a round needs: the orientation's reason, every unmet
+  requirement with its evidence, the proposed ids, all strength cases, skipped drawing
+  dimensions, the info checks (where support is needed), the drawing image and the sheet.
+  `report.md` is for detail only.
+- `cad changelog` formats `model.py` with ruff once the report is known to be current.
+  Formatting keeps the syntax tree (docstring whitespace aside; `cadlib/fmt.py` checks it
+  and restores the file otherwise), so the build stays valid: the report's model hash and
+  `report.md` are updated instead of rebuilding. Lint findings are printed, not fixed (a fix
+  can change the code). It also says whether the project is local or tracked, so no
+  `git check-ignore` call is needed. `--no-format` skips it.
+- `cad request add` appends the owner's words to `requirements.md` (`--no-log` skips it);
+  `cad new --words` quotes the owner's request. Claude no longer reads and edits
+  `requirements.md` for that.
+- CLAUDE.md §3 "Gather little, in few calls", the new loop steps, and the skills follow
+  them; `/cad-apply`'s first-model path is self-contained.
+- `small_features_check` uses `checks.cylinder_radius()`.
+Consequences: Same fresh `/cad-new`, same prompt and settings (Opus 5.6, high effort):
+64 → 43 turns, $2.23 → $1.52, cache reads 2.07M → 1.11M tokens, peak context 157k → 107k,
+tool calls before the first model edit 18 → 8, text read before it 104k → 20k characters.
+Same `/cad-apply` request (34 mm body, 50 mm clip, rounded edges; medium effort): tool calls
+before the first edit 15 → 6, text read 38k → 21k characters, 42 → 35 turns; the cost stayed
+at $0.91–0.92 because that run chose a second round. The build summary now also lists the
+`measures()` values, which that run still looked up in `report.md`. `cad changelog` now changes
+`model.py` (formatting only); an editor holding the file must re-read it. `ruff` stays out
+of the allow list: `cad` runs it.

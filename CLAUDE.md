@@ -35,9 +35,10 @@ projects/<slug>/    local (gitignored) unless the slug starts with example-
   output/           regenerable: STEP, STL, drawings, renders, scene, report.json
 ```
 
-- `project.yaml` schema: spec §8.2 and `cadlib/schema.py`. Requirement ids (`R1`, `R2`, ...)
-  are stable and never reused; remove a requirement with `status: archived`. Requirements
-  Claude infers get `source: claude` (shown as *proposed* until the owner confirms).
+- `project.yaml` schema: [`docs/model-api.md`](docs/model-api.md) (fields and check types),
+  spec §8.2, `cadlib/schema.py`. Requirement ids (`R1`, `R2`, ...) are stable and never
+  reused; remove a requirement with `status: archived`. Requirements Claude infers get
+  `source: claude` (shown as *proposed* until the owner confirms).
 - Requirement `text` is **concise but complete**: the owner reads every word in the web UI
   to spot hidden faults, so nothing that matters for the decision may be missing, and nothing
   else should be there (D-055). Lead with what must hold and its numbers; keep each
@@ -52,15 +53,15 @@ projects/<slug>/    local (gitignored) unless the slug starts with example-
   requirements without a check (set `met` or `unverifiable` with `evidence`).
 - Change requests (`cadlib/requests.py`): `requests/<YYYY-MM-DDTHHMM>-<slug>.md` with front
   matter `status`, `source` (`web` | `chat`), `summary`, `created`, `iteration`, `result`.
-  `cad request list|add|done <slug>`. Done requests stay as history.
+  `cad request list|add|done <slug>`; `add` also logs the owner's words in
+  `requirements.md` (the web UI logs its own). Done requests stay as history.
 - Golden examples (the regression suite, not projects): `examples/mounting-plate`,
-  `box-with-lid`, `shelf-bracket`, `adapter-from-step`. Read them, and the two
-  `projects/example-*`, for model.py patterns. Change examples only when asked: CI rebuilds
-  them and fails if a committed `report.md` changes.
+  `box-with-lid`, `shelf-bracket`, `adapter-from-step`. Change them only when asked: CI
+  rebuilds them and fails if a committed `report.md` changes.
 
 ## 3. The feedback loop and the `cad` CLI
 
-`cad new | build | check | render | report | preview | list | request | changelog | doctor | toolchain`.
+`cad new | status | build | check | render | report | preview | list | request | changelog | doctor | toolchain`.
 Project commands take a slug or a path; add `--json` for machine output. `cad build` exit
 codes: **0** all good, **1** checks failed (error severity), **2** build failed.
 `cad preview <slug>` shows the model in the owner's OCP CAD Viewer (if open) and writes nothing.
@@ -68,30 +69,54 @@ codes: **0** all good, **1** checks failed (error severity), **2** build failed.
 Workflow skills: `/cad-new`, `/cad-apply`, `/cad-build`, `/cad-review`, `/cad-toolchain`
 (`.claude/skills/`). The owner does not have to type them: a request for a new part or model
 → load `cad-new`; a change to an existing project → `cad-apply`; build / check → `cad-build`;
-review → `cad-review`; versions / doctor warnings → `cad-toolchain`. One **iteration** = one feedback loop = one `changelog.md` entry (and one commit if tracked):
+review → `cad-review`; versions / doctor warnings → `cad-toolchain`.
+
+**Gather little, in few calls.** Context is what makes a run slow and expensive, and every
+tool call re-reads all of it. So:
+- An existing project: `cad status <slug>` first. It prints the settings, the input files,
+  the last build (and whether `model.py`/`project.yaml` changed after it), the requirements
+  that are not met or only proposed, every pending request with its full text, the newest
+  changelog entry and whether git tracks the project. Then Read `model.py` and
+  `project.yaml` (in one message). That is all: no `ls`, no request files, no
+  `changelog.md`, `report.md` or `requirements.md` unless something there is unclear.
+- The `cadlib` API (`Params`, `hardware`, `strength`, `drawing`, check types): one Read of
+  [`docs/model-api.md`](docs/model-api.md), not the `cadlib/` sources or other projects.
+  Open an example (`projects/example-wall-hook`: screws, loads, drawing dims) only for a
+  pattern that page does not show. build123d itself: the `build123d-reference` skill.
+- Independent calls go in one message (several Reads; `cad request done ... && cad request
+  done ...`).
+
+One **iteration** = one feedback loop = one `changelog.md` entry (and one commit if tracked):
 
 1. **Round** (at most **5** per iteration; one round = one `cad build` of a changed model):
    edit `model.py` (and declared statuses / proposed requirements in `project.yaml`), then
    `cad build <slug>`. Use the build123d-mcp server for feature-by-feature experiments and
    measurements when that is faster; the result must still come from `cad build`.
-2. **Read the result**: the summary, then `report.md` (or `output/report.json`) for failing
-   checks, requirement evidence, strength, orientation rationale and skipped dimensions.
-3. **Look at the renders** with Read, every round: `output/renders/<part>_iso.png` and
-   `<part>_print.png` (overhangs in red), the other views and `drawing_<part>.png` when
-   relevant, `assembly_iso.png` for several parts. Compare with the photos in `input/images/`.
+2. **Read the result**: the build summary lists what you need: parts (size, mass, printer,
+   orientation and why), failing checks, warnings, support (info), every requirement that
+   is not met (with evidence), proposed ones, all strength cases, skipped drawing
+   dimensions. Open `report.md` only for more detail (strength derivations, orientation
+   candidates).
+3. **Look at the review sheet** with Read, every round: `output/renders/<part>_sheet.png`
+   (one image: iso, front, top, right, print orientation on the bed and from below with
+   overhangs in red); `assembly_iso.png` for several parts. Open a single view or
+   `drawing_<part>.png` only when the sheet does not show the detail. Compare with the
+   photos in `input/images/` (read a photo again only if a request refers to it).
    Numbers can pass while the shape is wrong.
 4. **Build failed (exit 2)**: read the traceback in the summary; use the `b123d-repair` skill
    for invalid solids and `build123d-reference` for API errors. That still counts as a round.
 5. **Done** when the build succeeds, no check has error severity, every requirement is `met`
    (or `unverifiable` with a written reason in `evidence`), and every warning is fixed or
    explained. Stop at round 5 otherwise and keep the best state.
-6. **Finish**: `ruff format` and `ruff check --fix` on `projects/<slug>/model.py` (CI fails on
-   unformatted code), then the last build must be a full `cad build <slug>` (no `--param`, no
-   `--no-drawing`) of the final files. Then mark handled requests done
-   (`cad request done <slug> <file> --result "..."`), then
-   `cad changelog <slug> --summary "..." --rounds N [--note ...] [--wip]`. It refuses a stale or
-   partial report and prints the commit message. Then commit if the project is tracked
-   (section 7).
+6. **Finish**: the last build must be a full `cad build <slug>` (no `--param`, no
+   `--no-drawing`) of the final files, and you must have looked at its sheet (and its
+   drawing image, if dimensions changed) before you write the changelog: do not chain
+   `cad changelog` to a build. Mark handled requests done
+   (`cad request done <slug> <file> --result "..."`, chained with `&&`), then
+   `cad changelog <slug> --summary "..." --rounds N [--note ...] [--wip]`. It refuses a stale
+   or partial report, formats `model.py` with ruff (no rebuild needed: formatting does not
+   change the code; it prints any lint findings to fix), and prints the commit message, or
+   that the project is local. Then commit if the project is tracked (section 7).
 7. **Reply**: short summary, key dimensions, material / printer / orientation (and why), mass,
    requirement status, open points and proposed requirements for the owner to confirm.
 
@@ -100,14 +125,15 @@ list the blockers and propose options. Do not keep going.
 
 ## 4. Modeling conventions
 
-- `model.py` contract (spec §8.3): `@params_dataclass class Params` with `Param(default,
-  min, max, step, unit, doc)` for every dimension that matters; `build(p) -> dict[str, Part]`
-  in **design orientation** (as assembled). Optional: `measures(p, parts)` (measure the
-  geometry, do not echo parameters), `critical_dims(p, parts)` (`cadlib.drawing.Linear`,
-  `Diameter`, `holes`; give `param="<field>"` to every dimension a parameter sets, including
-  the overall sizes: the drawing labels it "width = 50" and the web viewer draws it as a named
-  dimension line, D-052), `analysis(p, parts)` (`cadlib.strength` load cases linked to `load`
-  requirements, stress axis in design coordinates). Keep the `if __name__ == "__main__"` block.
+- `model.py` contract (spec §8.3, all signatures in [`docs/model-api.md`](docs/model-api.md)):
+  `@params_dataclass class Params` with `Param(default, min, max, step, unit, doc)` for every
+  dimension that matters; `build(p) -> dict[str, Part]` in **design orientation** (as
+  assembled). Optional: `measures(p, parts)` (measure the geometry, do not echo parameters),
+  `critical_dims(p, parts)` (`cadlib.drawing.Linear`, `Diameter`, `holes`; give
+  `param="<field>"` to every dimension a parameter sets, including the overall sizes: the
+  drawing labels it "width = 50" and the web viewer draws it as a named dimension line,
+  D-052), `analysis(p, parts)` (`cadlib.strength` load cases linked to `load` requirements,
+  stress axis in design coordinates). Keep the `if __name__ == "__main__"` block.
 - Units: **mm, N, degrees**. No magic numbers in `build()`: derive from `Params`,
   `cadlib.config.print_rules()` (walls, clearances, overhang, chamfer) and `cadlib.hardware`
   (`clearance_hole`, `nut_trap`, `insert_pocket`, `socket_head`, ...).
@@ -121,7 +147,8 @@ list the blockers and propose options. Do not keep going.
   is needed.
 - Every `load` requirement needs an `analysis()` load case, or it stays unverifiable.
 - Reference geometry: `cadlib.project.load_ref("<file>.step")` (input/refs).
-- Pattern sources: the golden examples, `toolchain/third_party/text-to-cad/references/`.
+- Pattern sources: the API page, the two `projects/example-*`, the golden examples,
+  `toolchain/third_party/text-to-cad/references/`.
 
 ## 5. Toolchain
 
@@ -162,9 +189,9 @@ rebuild, never `pip install`; never modify binary inputs (photos, reference file
 
 ## 7. Git
 
-- **Local projects** (everything in `projects/` except `example-*`; check with
-  `git check-ignore -q projects/<slug>`, which succeeds for them): no commit. `changelog.md`
-  and `requests/` are their history; say in the reply that nothing was committed.
+- **Local projects** (everything in `projects/` except `example-*`; `cad status` and
+  `cad changelog` say which): no commit. `changelog.md` and `requests/` are their history;
+  say in the reply that nothing was committed.
 - **Tracked projects** (the examples, or all projects if the owner removed the ignore rule):
   one commit per iteration: `git add projects/<slug>` then
   `git commit -m "<slug>: iter <n> — <summary>"`, exactly the message `cad changelog` printed

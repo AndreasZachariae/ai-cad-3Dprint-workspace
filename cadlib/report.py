@@ -258,8 +258,22 @@ def _drawings(entries: list[dict[str, Any]]) -> list[str]:
     return out + [""]
 
 
+def _short_rationale(orientation: dict[str, Any]) -> str:
+    """The chosen orientation's own clause of the rationale, without the comparisons."""
+    text = orientation.get("rationale") or ""
+    for cut in ("; as-modeled (face:-Z):", "; next best "):
+        text = text.split(cut)[0]
+    return text
+
+
 def summary_text(report: dict[str, Any]) -> str:
-    """Compact human summary for the terminal (spec §9.1 step 8)."""
+    """Compact summary for the terminal and for Claude (spec §9.1 step 8).
+
+    It holds everything a feedback round needs (D-060): parts with the orientation and why,
+    failing checks, warnings, support, every requirement that is not met, the proposed ones,
+    all strength cases, skipped drawing dimensions and the review sheet to look at, so that
+    `report.md` is only needed for detail.
+    """
     project = report["project"]
     build = report["build"]
     head = f"{project['slug']} — {project['name']}  [{_status_line(report)}"
@@ -288,32 +302,58 @@ def summary_text(report: dict[str, Any]) -> str:
     widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
     for r in rows:
         lines.append("  " + "  ".join(c.ljust(w) for c, w in zip(r, widths, strict=True)).rstrip())
+    for p in report.get("parts", []):
+        why = _short_rationale(p["orientation"])
+        if why:
+            lines.append(f"  {p['name']} orientation: {why}")
     rq = report["summary"]["requirements"]
     lines.append(
         f"  requirements: {rq.get('met', 0)} met · {rq.get('violated', 0)} violated · "
         f"{rq.get('unverifiable', 0)} unverifiable · {rq.get('open', 0)} open"
         + (f" · {rq['proposed']} proposed" if rq.get("proposed") else "")
     )
+    reqs = report.get("requirements", [])
+    for r in reqs:
+        if r["status"] in ("violated", "open"):
+            evidence = f" — {r['evidence']}" if r["evidence"] else ""
+            lines.append(
+                f"    {REQ_ICON[r['status']]} {r['id']} {r['status']}: {r['text']}{evidence}"
+            )
+    for r in reqs:
+        if r["status"] == "unverifiable":
+            lines.append(f"    ? {r['id']}: {r['evidence'] or '(no evidence written)'}")
+    proposed = [r["id"] for r in reqs if r.get("proposed")]
+    if proposed:
+        lines.append(f"    proposed (owner to confirm): {', '.join(proposed)}")
+    measures = report.get("measures") or {}
+    if measures:
+        values = ", ".join(f"{k} {_num(v, 4)}" for k, v in measures.items() if v is not None)
+        lines.append(f"  measures: {values}")
     strength = report.get("strength") or []
     if strength:
-        rated = [r for r in strength if r.get("utilization") is not None]
-        worst = max(rated, key=lambda r: r["utilization"] / r["limit"], default=None)
-        text = f"  strength: {len(strength)} case(s)"
-        if worst:
-            text += (
-                f", worst {worst['name']} utilization {worst['utilization']:.2f} "
-                f"(limit {worst['limit']:.2f})"
-            )
-        lines.append(text)
+        cases = []
+        for r in strength:
+            if r.get("utilization") is None:
+                cases.append(f"{r['name']} not evaluated ({r.get('error', '?')})")
+            else:
+                mark = "" if r["status"] == "pass" else " ✖"
+                cases.append(f"{r['name']} {r['utilization']:.2f}{mark}")
+        limits = sorted({f"{r['limit']:.2f}" for r in strength if r.get("limit") is not None})
+        lines.append(
+            f"  strength (utilization, limit {'/'.join(limits) or '–'}): " + ", ".join(cases)
+        )
     for d in report.get("drawings") or []:
         if d.get("error"):
             lines.append(f"  drawing {d['part']}: FAILED ({d['error']})")
-        else:
-            skipped = len(d.get("skipped", []))
-            lines.append(
-                f"  drawing {d['part']}: {d['file']} ({d['page']} {d['scale_text']}, "
-                f"{d['drawn']} dims" + (f", {skipped} skipped" if skipped else "") + ")"
-            )
+            continue
+        skipped = d.get("skipped", [])
+        png = f", image {d['png']}" if d.get("png") else ""
+        lines.append(
+            f"  drawing {d['part']}: {d['file']} ({d['page']} {d['scale_text']}, "
+            f"{d['drawn']} dims" + (f", {len(skipped)} skipped" if skipped else "") + f"{png})"
+        )
+        for x in skipped:
+            lines.append(f"    skipped {x['name']}: {x.get('reason', '')}")
     for warning in build.get("warnings", []):
         lines.append(f"  ⚠ {warning}")
     bad = failing(report)
@@ -323,7 +363,19 @@ def summary_text(report: dict[str, Any]) -> str:
             mark = "✖" if c["severity"] == "error" else "⚠"
             part = f" ({c['part']})" if c["part"] else ""
             lines.append(f"    {mark} {c['name']}{part}: {c['message']}")
-    unverifiable = [r for r in report.get("requirements", []) if r["status"] == "unverifiable"]
-    for r in unverifiable:
-        lines.append(f"    ? {r['id']}: {r['evidence']}")
+    infos = [c for c in report.get("checks", []) if c["status"] == "info"]
+    for c in infos:
+        part = f" ({c['part']})" if c["part"] else ""
+        lines.append(f"  ℹ {c['name']}{part}: {c['message']}")
+    sheets = [
+        (p.get("files") or {}).get("review_sheet")
+        for p in report.get("parts", [])
+        if (p.get("files") or {}).get("review_sheet")
+    ]
+    if sheets:
+        look = ", ".join(sheets)
+        if len(report.get("parts", [])) > 1 and report.get("assembly"):
+            asm = (report["assembly"].get("files") or {}).get("render_iso")
+            look += f", {asm}" if asm else ""
+        lines.append(f"  look: {look}")
     return "\n".join(lines)

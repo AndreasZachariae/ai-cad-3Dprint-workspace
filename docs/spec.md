@@ -241,7 +241,7 @@ projects/<slug>/
     ├── <part>.stl        # print orientation, on z=0, centered
     ├── assembly.step
     ├── drawing_<part>.svg
-    ├── renders/<part>_{iso,front,top,right}.png, assembly_iso.png
+    ├── renders/<part>_{iso,front,top,right,print,sheet}.png, assembly_iso.png
     ├── viewer/scene.json # tessellated for three-cad-viewer (+ bed, overhangs, refs)
     ├── params.json       # param schema + current values (for UI sliders)
     └── report.json       # machine-readable checks and measurements

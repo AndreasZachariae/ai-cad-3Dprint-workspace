@@ -220,6 +220,82 @@ def render_print(
     return _shoot(plotter, path)
 
 
+SHEET_SIZE = (1568, 1176)  # one image at the size a model reads without downscaling
+SHEET_TITLE_PX = 34  # the title band at the top of each render, replaced by a tile label
+
+
+def _trim(image, pad: int = 12):
+    """Crop the white margin around the drawn part."""
+    from PIL import Image, ImageChops
+
+    rgb = image.convert("RGB")
+    box = ImageChops.difference(rgb, Image.new("RGB", rgb.size, "white")).getbbox()
+    if not box:
+        return rgb
+    left, top, right, bottom = box
+    return rgb.crop(
+        (
+            max(0, left - pad),
+            max(0, top - pad),
+            min(rgb.width, right + pad),
+            min(rgb.height, bottom + pad),
+        )
+    )
+
+
+def review_sheet(
+    name: str, size_mm, orientation: str, renders: dict[str, Path], path: Path
+) -> Path | None:
+    """All views of a part in one PNG, for reviewing a build with one image read.
+
+    `renders` maps iso/front/top/right/print to the PNGs written by `render_part()` and
+    `render_print()`; missing views are left out. The print render's two panels (on the
+    bed; from below with overhangs in red) become two tiles. Returns `path`, or None when
+    there is nothing to show.
+    """
+    from PIL import Image, ImageDraw, ImageFont
+
+    tiles = []
+    labels = {
+        "iso": "iso",
+        "front": "front (from -Y)",
+        "top": "top (from +Z)",
+        "right": "right (from +X)",
+    }
+    for view in ("iso", "front", "top", "right"):
+        if view in renders and renders[view].is_file():
+            tiles.append((labels[view], Image.open(renders[view])))
+    if "print" in renders and renders["print"].is_file():
+        both = Image.open(renders["print"])
+        half = both.width // 2
+        tiles.append((f"print ({orientation}): on the bed", both.crop((0, 0, half, both.height))))
+        tiles.append(
+            ("print: from below, red = overhang", both.crop((half, 0, both.width, both.height)))
+        )
+    if not tiles:
+        return None
+    width, height = SHEET_SIZE
+    head = SHEET_TITLE_PX
+    cols = 3 if len(tiles) > 4 else 2
+    rows = -(-len(tiles) // cols)
+    tw, th = width // cols, (height - head) // rows
+    sheet = Image.new("RGB", (width, height), "white")
+    draw = ImageDraw.Draw(sheet)
+    big, small = ImageFont.load_default(size=22), ImageFont.load_default(size=18)
+    size = " x ".join(f"{v:.1f}" for v in size_mm)  # the default font has no "×"
+    draw.text((10, 6), f"{name}: {size} mm (design) - all views", fill="black", font=big)
+    for i, (label, image) in enumerate(tiles):
+        x, y = (i % cols) * tw, head + (i // cols) * th
+        body = _trim(image.crop((0, SHEET_TITLE_PX, image.width, image.height)))
+        body.thumbnail((tw - 10, th - 32), Image.LANCZOS)
+        sheet.paste(body, (x + (tw - body.width) // 2, y + 26 + (th - 26 - body.height) // 2))
+        draw.text((x + 8, y + 4), label, fill="black", font=small)
+        draw.rectangle((x, y, x + tw - 1, y + th - 1), outline="#c8c8c8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(path, optimize=True)
+    return path
+
+
 def render_assembly(meshes: list[tuple[str, object, str]], refs: list[object], path: Path) -> Path:
     plotter = _plotter()
     for _name, mesh, color in meshes:

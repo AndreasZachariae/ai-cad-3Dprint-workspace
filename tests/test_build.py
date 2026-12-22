@@ -73,6 +73,7 @@ def test_new_and_build_template(workspace: Path, capsys):
         "renders/body_right.png",
         "renders/body_print.png",
         "renders/assembly_iso.png",
+        "renders/body_sheet.png",
         "drawing_body.svg",
         "renders/drawing_body.png",
     ]
@@ -87,6 +88,10 @@ def test_new_and_build_template(workspace: Path, capsys):
     [drawing] = report["drawings"]
     assert drawing["file"] == "output/drawing_body.svg" and drawing["skipped"] == []
     assert report["parts"][0]["files"]["drawing"] == "output/drawing_body.svg"
+    # One review sheet per part for Claude (D-060); the web UI's gallery leaves it out.
+    assert report["parts"][0]["files"]["review_sheet"] == "output/renders/body_sheet.png"
+    assert "output/renders/body_sheet.png" not in report["renders"]
+    assert "look: output/renders/body_sheet.png" in summary
     params = json.loads((out / "params.json").read_text())
     assert [p["name"] for p in params["schema"]] == ["length", "width", "height"]
     scene = json.loads((out / "viewer/scene.json").read_text())

@@ -264,6 +264,15 @@ def test_small_features_ignore_corner_rounds():
     assert printability.small_features_check("p", pocket, thickness, 0.8).status == "pass"
 
 
+def test_small_features_on_overlapping_holes():
+    """Overlapping holes leave a trimmed cylindrical face whose `Face.radius` is None; the
+    check crashed on it ("unsupported operand type(s) for *: 'int' and 'NoneType'")."""
+    part = Box(20, 20, 5) - Cylinder(0.3, 10) - Pos(0.3, 0, 0) * Cylinder(0.3, 10)
+    thickness = meshlib.wall_thickness(meshlib.mesh_shape(part), 1.2, samples=200)
+    result = printability.small_features_check("p", part, thickness, 0.8)
+    assert result.details["small_cylinder_diameters_mm"] == [0.6]
+
+
 def test_first_layer_chamfer_info():
     plain = Box(20, 20, 5, align=BOTTOM) - Cylinder(2, 5, align=BOTTOM)
     result = printability.first_layer_check("p", plain, 0.01, 0.4)

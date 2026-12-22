@@ -82,6 +82,7 @@ every iteration either way.
 cad new <slug> --purpose "..." --material PETG   # new project (--from-inbox takes the files in inbox/)
 cad build <slug> [--param width=60]              # model.py → STEP, STL, drawing, renders, checks, report
 cad list                                         # all projects with their last build result
+cad status <slug>                                # one project: last build, open requirements, pending requests
 cad serve                                        # web app on http://localhost:8765
 cad doctor                                       # is the toolchain installed as locked?
 ```

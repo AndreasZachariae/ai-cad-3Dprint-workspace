@@ -144,6 +144,24 @@ def create_request(
     return request
 
 
+def _quote(text: str) -> str:
+    return "\n".join(f"> {ln}" if ln.strip() else ">" for ln in text.strip().splitlines())
+
+
+def log_words(project: Project, request: Request, today: dt.date | None = None) -> None:
+    """Append a chat request's words to requirements.md (append-only) under
+    `## <date> — request <file>`, so Claude need not read and edit the file for it.
+
+    Web UI requests are logged by the web UI itself (webapp/backend/changes.py).
+    """
+    path = project.dir / "requirements.md"
+    old = path.read_text(encoding="utf-8") if path.is_file() else ""
+    day = (today or dt.date.today()).isoformat()
+    words = request.body.strip() or request.meta.summary
+    block = f"## {day} — request {request.name}\n\n{_quote(words)}\n"
+    path.write_text(old.rstrip("\n") + ("\n\n" if old.strip() else "") + block, encoding="utf-8")
+
+
 def find(project: Project, name: str) -> Request:
     """A request by file name, with or without `.md`, or by a unique prefix."""
     folder = requests_dir(project)

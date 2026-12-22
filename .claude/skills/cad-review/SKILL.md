@@ -14,12 +14,16 @@ Project: $ARGUMENTS
 
 ## 1. Gather the evidence
 
-1. `cad list`; no slug → ask. Read `project.yaml`, `requirements.md`, `model.py`,
-   `changelog.md`, `input/notes.md` if present, and Read the photos in `input/images/`.
-2. Make sure the outputs are current: if `output/report.json` is missing or older than
-   `model.py`/`project.yaml`, run `cad build <slug>` (it only regenerates generated files).
-3. Read `report.md` and the renders: `<part>_iso.png`, `<part>_print.png` (overhangs red),
-   `drawing_<part>.png`, `assembly_iso.png`.
+1. No slug → `cad list` and ask. `cad status <slug>`: settings, inputs (with
+   `input/notes.md`), last build and whether the files changed after it, unmet and proposed
+   requirements, pending requests, the newest changelog entry. Then, in one message, Read
+   `project.yaml`, `requirements.md` (the owner's words: the review checks them against the
+   requirements), `model.py`, `changelog.md` and the photos in `input/images/`.
+2. Make sure the outputs are current: if there is no build, or `cad status` says
+   `model.py`/`project.yaml` changed after it, run `cad build <slug>` (it only regenerates
+   generated files).
+3. Read `report.md` and, in one message, the review sheets `<part>_sheet.png` (all views;
+   print orientation with overhangs red), `drawing_<part>.png` and `assembly_iso.png`.
 4. Optional robustness probe: `cad build <slug> --param <name>=<min or max> --no-drawing` for
    the parameters most likely to break the geometry, then a plain `cad build <slug>` at the
    end so `output/` and `report.md` match the saved model again.

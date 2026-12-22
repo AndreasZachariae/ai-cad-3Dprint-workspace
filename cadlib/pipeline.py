@@ -921,6 +921,21 @@ def _render(
                 folder / f"{name}_print.png",
             )
             files["render_print"] = _rel_project(project, path)
+        shown = {
+            k[len("render_") :]: project.dir / v
+            for k, v in files.items()
+            if k.startswith("render_")
+        }
+        info = by_name[name]
+        sheet = renderlib.review_sheet(
+            name,
+            info["bbox"]["size"],
+            info["orientation"]["chosen"],
+            shown,
+            folder / f"{name}_sheet.png",
+        )
+        if sheet is not None:
+            files["review_sheet"] = _rel_project(project, sheet)
     if "assembly" in views:
         ref_meshes = []
         for ref in refs.values():
@@ -935,7 +950,10 @@ def _render(
         )
         if report.get("assembly") is not None:
             report["assembly"]["files"]["render_iso"] = _rel_project(project, path)
-    report["renders"] = sorted(_rel_project(project, p) for p in folder.glob("*.png"))
+    # The web UI's gallery; the review sheets repeat its views, so they are left out.
+    report["renders"] = sorted(
+        _rel_project(project, p) for p in folder.glob("*.png") if not p.stem.endswith("_sheet")
+    )
 
 
 def _rel_project(project: Project, path: Path) -> str:

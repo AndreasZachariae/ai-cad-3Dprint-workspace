@@ -9,37 +9,42 @@ argument-hint: <slug> [change instruction]
 Arguments: $ARGUMENTS
 
 The first word is the project slug; anything after it is a change instruction from the chat.
-Follow `CLAUDE.md` (feedback loop in section 3, git in section 7).
+Follow `CLAUDE.md` (feedback loop and "gather little" in section 3, git in section 7).
 
 ## 1. Find the project and the work
 
-1. No slug, or `cad build <slug>` says "no project found": run `cad list` and ask which
-   project is meant (headless: stop and report). Never create a project here (`/cad-new`).
-2. If the session start reported "Toolchain out of sync", stop: `/cad-toolchain` first.
-3. Changes to `model.py` or `project.yaml` that you did not make may be the owner's work in
-   progress: keep them, build on them, and mention them in the reply. Never revert them.
-   Projects are gitignored and stay local (except `projects/example-*`), so git shows nothing
-   for them: compare `model.py` with the newest `changelog.md` entry and `report.md`. For a
-   tracked project, `git status --short projects/<slug>` shows the uncommitted changes.
-4. If there is a chat instruction, record it first so every change is traceable:
-   `cad request add <slug> "<one-line summary>" --body "<the owner's words, verbatim>"`.
-5. `cad request list <slug> --json` — the pending requests, oldest first. None: say that
-   there is nothing to apply and stop (no build, no commit).
+1. If the session start reported "Toolchain out of sync", stop: `/cad-toolchain` first.
+2. If there is a chat instruction, record it first so every change is traceable:
+   `cad request add <slug> "<one-line summary>" --body "<the owner's words, verbatim>"`. It
+   also appends the words to `requirements.md`. No slug, or "no project found": run
+   `cad list` and ask which project is meant (headless: stop and report). Never create a
+   project here (`/cad-new`).
+3. `cad status <slug>` (in the same message as step 2, chained with `&&`, or alone): the
+   settings, input files, last build, unmet and proposed requirements, **every pending
+   request with its full text**, the newest changelog entry and whether git tracks the
+   project. No pending request: say that there is nothing to apply and stop (no build, no
+   commit).
+4. If it says `model.py` or `project.yaml` changed after the last build, those may be the
+   owner's work in progress (or the web UI's requirement edits behind a request): keep them,
+   build on them, and mention them in the reply. Never revert them.
 
 ## 2. Understand the current state
 
-Read `project.yaml`, `requirements.md`, `model.py`, the newest `changelog.md` entries and
-`report.md`. **Read every file a request lists** ("Files added with this request": photos and
-reference files the owner attached in the web UI's change dialog), and `input/images/` when a
-request refers to the photos. Look at the current renders (`cad build <slug>` first if
-`output/` is missing — that build is not a round).
+In one message, Read `model.py`, `project.yaml`, every file a request lists ("Files added
+with this request": photos and reference files the owner attached in the web UI's change
+dialog) and the photos in `input/images/` only when a request refers to them. If the change
+needs a `cadlib` helper the model does not use yet (screws, inserts, load cases, check
+types), Read `docs/model-api.md` (not the `cadlib/` sources). `cad status` names the review
+sheet of the last build; Read it to see the current shape (no `output/` yet: `cad build
+<slug>` first, which is not a round). Do not read `requirements.md`, `changelog.md`,
+`report.md` or the request files: `cad status` already gave what matters.
 
 ## 3. Update the requirements
 
 For each pending request, oldest first:
 
-- `requirements.md` (append-only): add a section `## <today> — request <file name>` with
-  the owner's words, **unless** the text is already there (the web UI writes it itself).
+- `requirements.md` is append-only and already has the owner's words (`cad request add` and
+  the web UI write them). Append only what is missing, under `## <today> — request <file>`.
 - `project.yaml`: add new requirements with the next free id (count archived ones too; ids
   are never reused), change `text`/`check` of the ones the request changes, set
   `status: archived` for removed ones (never delete them). A requirement the owner confirms
@@ -50,39 +55,53 @@ For each pending request, oldest first:
   (headless: do not guess; leave that request pending and explain in the reply). Fully
   ambiguous details you can decide as a designer: decide and add a `source: claude`
   requirement.
-- Params the owner changed with web UI sliders are in `project.yaml` `params:`. Keep them
-  unless a request says otherwise; if a new default in `model.py` makes an override pointless,
-  say so in the reply instead of removing it silently.
+- Params the owner changed with web UI sliders are in `project.yaml` `params:` (`cad status`
+  lists them). Keep them unless a request says otherwise; if a new default in `model.py`
+  makes an override pointless, say so in the reply instead of removing it silently.
 
 ## 4. Change the model and run the feedback loop
 
 **First model** (a web UI project: the request "Create the first model" and a `model.py` that
-is still the scaffold's placeholder box): do what `/cad-new` does in its steps 1.3 (look at
-every file in `input/`), 3.3 (status, structured requirements with checks; the owner's
-requirements are already in `project.yaml`, keep their ids) and 3.4 (write `model.py` from
-scratch), then continue here.
+is still the scaffold's placeholder box): Read `docs/model-api.md`, look at every file in
+`input/` (all photos in one message), then:
+- `requirements.md`: append one line per input file with what it shows and the dimensions
+  you read from it (later runs then need not open the photos again);
+- `project.yaml`: `status: in-progress`, `print.orientation: {<part>: auto}`, and
+  structured requirements (the owner's are already there: keep their ids). One per
+  testable statement; `kind` dimension | fit | load | feature | constraint | note; `added:`
+  today; `source: claude` for your assumptions and design decisions; `text` concise but
+  complete (CLAUDE.md section 2); a machine `check:` wherever possible (types and fields:
+  `docs/model-api.md`; a `load` requirement gets `{type: load, force_N, safety_factor}` and
+  an `analysis()` case; fits use the `print_rules.yaml` clearances). One without a check
+  gets its declared `status` and `evidence` at the end of the loop;
+- write `model.py` from scratch with the contract in `docs/model-api.md` (docstring with the
+  design coordinates, `Params`, `build()`, `measures()`, `critical_dims()` with
+  `param="<field>"` per length parameter, `analysis()` for loads);
+then continue here.
 
 Edit `model.py` (params first: prefer changing or adding a `Param` over new literals), then
-the loop from CLAUDE.md section 3, at most 5 rounds. **Read the renders every round** and
-compare them with the request and the photos. Also re-check requirements the change could
-break (fits, loads, printer size). Before the final build, update declared `status` /
-`evidence` of unchecked requirements. Then run `ruff format projects/<slug>/model.py` and `ruff check --fix projects/<slug>/model.py` (CI fails on unformatted code; the final build must come after this, or `cad changelog` sees a stale report).
+the loop from CLAUDE.md section 3, at most 5 rounds: `cad build <slug>`, read the summary,
+**Read the review sheet** (`output/renders/<part>_sheet.png`) and compare it with the
+request and the photos. Also re-check requirements the change could break (fits, loads,
+printer size): the summary lists every requirement that is not met. Before the final build,
+update declared `status` / `evidence` of unchecked requirements.
 
 ## 5. Finish the iteration
 
-1. For each request you handled:
+1. For each request you handled (several chained with `&&` in one call):
    `cad request done <slug> <file> --result "<what changed, with the new values>"`.
    A request you could not do (contradiction, impossible): mark it done only if the result
    explains why and the owner has an answer to act on; leave it pending if it still needs work.
 2. `cad changelog <slug> --summary "<the change>" --rounds <N> --note ...` (`--wip` after 5
-   rounds without success). It lists the requests marked done for this iteration.
-3. Commit only if git tracks the project: `git check-ignore -q projects/<slug>` succeeds →
-   it is a local project, no commit (say so in the reply). Otherwise
-   `git status --short projects/<slug>` (text files only), `git add projects/<slug>`,
+   rounds without success). It lists the requests marked done for this iteration, formats
+   `model.py` (no rebuild needed) and prints lint findings (fix them only for a tracked
+   project, then build again).
+3. Commit only if `cad changelog` says git tracks the project: `git status --short
+   projects/<slug>` (text files only), `git add projects/<slug>`,
    `git commit -m "<message printed by cad changelog>"`. One commit for all requests of this
-   run.
-4. Reply: per request, what changed (old → new values); requirement status; open points and
-   proposed requirements; anything left pending and why.
+   run. A local project: no commit; say so in the reply.
+4. Reply: per request, what changed (old → new values); requirement status; where support
+   is needed; open points and proposed requirements; anything left pending and why.
 
 ## Headless runs
 
@@ -93,7 +112,7 @@ needs into the final reply and the request results.
 Nobody can approve a permission prompt either: a command outside the allow list in
 `.claude/settings.json` is refused. Stay in the repository root (use paths like
 `projects/<slug>/model.py`; never `cd` into the project) and run git as plain
-`git check-ignore -q projects/<slug>`, `git status`, `git add projects/<slug>`, `git commit -m ...`: `cd <dir> && git ...` and
+`git status`, `git add projects/<slug>`, `git commit -m ...`: `cd <dir> && git ...` and
 `git -C <dir> ...` are refused in a headless run.
 
 ## Failure handling
