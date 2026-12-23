@@ -92,6 +92,13 @@ export function ProjectBrowser() {
                 <span className={cn("ml-1 flex-1 truncate", p.status === "archived" && "text-muted-foreground line-through")}>
                   {p.slug}
                 </span>
+                {(p.open_questions ?? 0) > 0 && (
+                  <Tip content={`Claude asks ${p.open_questions} question(s): open the project to answer`}>
+                    <span className="rounded bg-proposed/20 px-1 text-[10px] text-proposed tabular-nums">
+                      ?{p.open_questions}
+                    </span>
+                  </Tip>
+                )}
                 {p.pending_requests > 0 && (
                   <span className="rounded bg-warn/20 px-1 text-[10px] text-warn tabular-nums">
                     {p.pending_requests}

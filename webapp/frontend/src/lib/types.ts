@@ -66,6 +66,10 @@ export interface ProjectSummary {
   generated_at: string | null;
   building?: boolean;
   claude_running?: boolean;
+  /** Questions in Claude's open question sets, waiting for the owner (D-061). */
+  open_questions?: number | null;
+  /** Question sets the owner answered and Claude has not used yet. */
+  answered_questions?: number | null;
 }
 
 export interface ParamSpec {
@@ -175,6 +179,64 @@ export interface Report {
   measures: Record<string, number>;
 }
 
+/** One of Claude's questions to the owner (cadlib/questions.py, docs/questions.md). */
+export interface Question {
+  id: string;
+  type: "measure" | "choice" | "text";
+  text: string;
+  detail: string;
+  /** Project-relative image path (input/images/... or questions/<set>/<id>.png). */
+  image: string | null;
+  unit: string | null;
+  estimate: number | null;
+  min: number | null;
+  max: number | null;
+  options: { label: string; detail: string }[];
+  multiple: boolean;
+  other: boolean;
+  recommended: string | null;
+  answer: number | string | string[] | null;
+  comment: string;
+}
+
+export interface QuestionSet {
+  file: string;
+  status: "open" | "answered" | "done";
+  summary: string;
+  intro: string;
+  created: string | null;
+  run: string | null;
+  answered: string | null;
+  comment: string;
+  iteration: number | null;
+  result: string;
+  /** Saved photo measurements (measurements/<name>.yaml) the owner should check (D-063). */
+  measurements?: string[];
+  questions: Question[];
+}
+
+/** A length measured in a photo, `cad photo ... --save <name>` (D-063). */
+export interface MeasurementValue {
+  name: string;
+  mm: number | null;
+  length: number | null;
+  unit: string;
+}
+
+export interface Measurement {
+  name: string;
+  /** measurements/<name>.yaml */
+  file: string | null;
+  /** measurements/<name>.png: the photo with the points used, the rectified view, close-ups. */
+  image: string | null;
+  photo: string;
+  created: string;
+  method: string;
+  plane: string;
+  resolution: string;
+  values: MeasurementValue[];
+}
+
 export interface ChangeRequest {
   file: string;
   status: "pending" | "done";
@@ -263,6 +325,10 @@ export interface ProjectDetail {
   inputs: { images: InputImage[]; refs: InputRef[]; notes: string | null };
   outputs: { path: string; size: number }[];
   requests: ChangeRequest[];
+  /** Claude's question sets, oldest first (absent from a server older than D-061). */
+  questions?: QuestionSet[];
+  /** Saved photo measurements, newest first (absent from a server older than D-063). */
+  measurements?: Measurement[];
   build: BuildJob | null;
   last_build: BuildJob | null;
   claude_run: ClaudeRun | null;

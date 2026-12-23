@@ -1,5 +1,5 @@
 // Middle pane (spec §13.2): the selected project's inputs, requirements, print settings,
-// parameters and status.
+// parameters and status; Claude's questions on top (D-061).
 import { Hammer, Lock, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ProjectStatus } from "@/lib/types";
@@ -8,8 +8,10 @@ import { Dot, projectHealth } from "../status";
 import { Button } from "../ui/button";
 import { Select } from "../ui/input";
 import { InputsSection } from "./InputsSection";
+import { MeasurementsSection } from "./MeasurementsSection";
 import { ParamsSection } from "./ParamsSection";
 import { PrintSection } from "./PrintSection";
+import { QuestionsBanner } from "./QuestionsBanner";
 import { RequirementsSection } from "./RequirementsSection";
 import { StatusSection } from "./StatusSection";
 
@@ -64,10 +66,12 @@ export function ProjectPanel() {
         </div>
       )}
       {detail.error && <div className="border-b border-border bg-bad/10 px-3 py-1 text-[11px] text-bad">{detail.error}</div>}
+      <QuestionsBanner />
       <div className="flex-1 overflow-auto">
         {pf?.purpose && <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">{pf.purpose}</p>}
         <fieldset disabled={locked} className="contents">
           <InputsSection />
+          <MeasurementsSection />
           <RequirementsSection />
           <PrintSection />
           <ParamsSection />

@@ -38,7 +38,9 @@ from webapp.backend.events import EventBus
 
 log = logging.getLogger("cad.web")
 
-DEFAULT_MAX_TURNS = 100
+# Gathering photos, reference files and web pages before the first model takes turns: a
+# first model used 91 of 100 (D-061). The 5-round loop still bounds a run.
+DEFAULT_MAX_TURNS = 200
 STREAM_LIMIT = 32 * 1024 * 1024  # one stream-json line can hold a whole file read
 PREVIEW_CHARS = 400
 TEXT_CHARS = 4000
@@ -477,6 +479,9 @@ class RunManager:
     async def _run(self, project: Project, run: Run) -> None:
         env = dict(os.environ)
         env.pop("CLAUDECODE", None)  # a nested run must not think it is inside the chat
+        # `cad status` and `cad questions add` read it: nobody can answer in a chat here, so
+        # questions go to the web UI's form and the run stops (D-061).
+        env["CAD_RUN_ID"] = run.id
         stream_path = runs_dir(project) / f"{run.id}.stream.jsonl"
         try:
             proc = await asyncio.create_subprocess_exec(

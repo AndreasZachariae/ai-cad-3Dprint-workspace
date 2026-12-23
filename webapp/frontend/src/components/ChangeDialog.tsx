@@ -22,6 +22,7 @@ export function ChangeDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const pending = detail?.requests.filter((r) => r.status === "pending") ?? [];
+  const answered = detail?.questions?.filter((q) => q.status === "answered") ?? [];
   const firstModel = Boolean(detail?.project && detail.summary.build === "never");
   const kind: RunKind = runKind({ firstModel, files: files.length, textLength: text.length, pending: pending.length });
   const choice = useClaudeChoice(kind);
@@ -33,14 +34,15 @@ export function ChangeDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const running = Boolean(mine && (mine.status === "running" || mine.status === "cancelling"));
   const otherBusy = Boolean(claude?.active && claude.active.slug !== detail.slug);
   const hasText = text.trim() !== "";
-  const canRun = Boolean(claude?.available) && !running && !otherBusy && (hasText || pending.length > 0) && !busy;
+  const work = pending.length + answered.length;
+  const canRun = Boolean(claude?.available) && !running && !otherBusy && (hasText || work > 0) && !busy;
   const runBlocked = !claude?.available
     ? "Claude Code CLI not found in the container: save the request and apply it from VS Code"
     : otherBusy
       ? `Claude is working on ${claude?.active?.slug} (one run at a time)`
       : running
         ? "A run for this project is in progress"
-        : !hasText && pending.length === 0
+        : !hasText && work === 0
           ? "Describe the change first"
           : "";
 
@@ -93,6 +95,11 @@ export function ChangeDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           if (canRun) apply();
         }}
       >
+        {answered.length > 0 && (
+          <p className="text-[11px] text-ok">
+            Claude also uses your answers to: {answered.map((q) => `“${q.summary}”`).join(", ")}.
+          </p>
+        )}
         {pending.length > 0 && (
           <div className="flex flex-col gap-0.5">
             <Label>Pending requests ({pending.length}) — Claude handles these too</Label>

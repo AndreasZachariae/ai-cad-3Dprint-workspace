@@ -63,3 +63,18 @@ class RunCreate(_Body):
 class RequestCreate(_Body):
     summary: str = Field(min_length=1, max_length=200)
     body: str = ""
+
+
+class RunOptions(_Body):
+    model: str | None = None
+    effort: str | None = None
+
+
+class AnswersCreate(_Body):
+    """The owner's answers to one question set (D-061): per question id a number (measure),
+    an option label or a list of them (choice), or text; plus optional remarks."""
+
+    answers: dict[str, float | str | list[str] | None] = Field(default_factory=dict)
+    comments: dict[str, str] = Field(default_factory=dict)
+    comment: str = Field(default="", max_length=4000)
+    run: RunOptions | None = None  # start Claude (/cad-apply) right after saving

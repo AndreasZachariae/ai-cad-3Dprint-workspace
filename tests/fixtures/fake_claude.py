@@ -34,7 +34,15 @@ def main() -> int:
     record = os.environ.get("FAKE_CLAUDE_RECORD")
     if record:
         with open(record, "w", encoding="utf-8") as fh:
-            json.dump({"argv": args, "cwd": os.getcwd(), "pid": os.getpid()}, fh)
+            json.dump(
+                {
+                    "argv": args,
+                    "cwd": os.getcwd(),
+                    "pid": os.getpid(),
+                    "run_id": os.environ.get("CAD_RUN_ID"),
+                },
+                fh,
+            )
     if "IGNORE_TERM" in prompt:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     session = "00000000-0000-4000-8000-000000000000"

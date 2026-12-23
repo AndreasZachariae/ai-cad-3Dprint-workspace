@@ -8,6 +8,7 @@ import type {
   PrintSettings,
   ProjectDetail,
   ProjectSummary,
+  QuestionSet,
   Requirement,
   RequirementKind,
   RequirementStatus,
@@ -140,6 +141,22 @@ export const api = {
       form,
     );
   },
+  /** The owner's answers to a question set; with `run`, Claude continues right away (D-061). */
+  answerQuestions: (
+    slug: string,
+    file: string,
+    body: {
+      answers: Record<string, number | string | string[] | null>;
+      comments?: Record<string, string>;
+      comment?: string;
+      run?: { model?: string; effort?: string } | null;
+    },
+  ) =>
+    request<{ questions: QuestionSet; run: ClaudeRun | null }>(
+      "POST",
+      `${P(slug)}/questions/${enc(file)}/answers`,
+      body,
+    ),
   upload: (slug: string, files: File[]) => {
     const form = new FormData();
     for (const f of files) form.append("files", f, f.name);

@@ -25,6 +25,8 @@ AREAS = {
     "analysis.py": "model",
     "requirements.md": "requirements",
     "requests": "requests",
+    "questions": "questions",
+    "measurements": "measurements",
     "input": "input",
     "output": "output",
     "report.md": "report",

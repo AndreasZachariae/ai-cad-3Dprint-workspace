@@ -115,3 +115,101 @@ test("open a project, the viewer renders, add a requirement", async ({ page }) =
 
   expect(errors).toEqual([]);
 });
+
+// Claude's questions (D-061): an open question set opens as a form by itself; a measurement,
+// a decision and a text answer are filled in and saved (no Claude run); the file holds them.
+test("answer Claude's questions in the question form", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  fs.mkdirSync(path.join(project, "input", "images"), { recursive: true });
+  fs.writeFileSync(path.join(project, "input", "images", "socket.png"), PNG);
+  // A saved photo measurement (`cad photo --save shelf`, D-063): the set shows its check image.
+  const measured = path.join(project, "measurements");
+  fs.mkdirSync(measured, { recursive: true });
+  fs.writeFileSync(path.join(measured, "shelf.png"), PNG);
+  fs.writeFileSync(
+    path.join(measured, "shelf.yaml"),
+    [
+      "name: shelf",
+      "photo: input/images/socket.png",
+      "created: 2026-12-22T20:55",
+      "method: plane 210 × 297 mm (given), perspective removed",
+      "values:",
+      "- {name: board, mm: 18.4, length: 18.4, unit: mm, ratio: 1.0}",
+      "",
+    ].join("\n"),
+  );
+  const folder = path.join(project, "questions");
+  fs.mkdirSync(folder, { recursive: true });
+  const file = "2026-12-22T2100-plate-mounting-details.yaml";
+  fs.writeFileSync(
+    path.join(folder, file),
+    [
+      "status: open",
+      "summary: Plate mounting details",
+      "intro: The photo shows the shelf; one measurement fixes the hole spacing.",
+      "created: '2026-12-22T21:00:00'",
+      "measurements: [shelf]",
+      "questions:",
+      "- id: shelf_depth",
+      "  type: measure",
+      "  text: Depth of the shelf board",
+      "  detail: Calipers at the front edge (red arrow).",
+      "  image: input/images/socket.png",
+      "  unit: mm",
+      "  estimate: 18",
+      "  min: 10",
+      "  max: 40",
+      "  answer:",
+      "- id: screws",
+      "  type: choice",
+      "  text: Which screws do you have?",
+      "  options:",
+      "  - label: M4 wood screws",
+      "    detail: Countersunk holes.",
+      "  - label: M3 machine screws",
+      "  recommended: M4 wood screws",
+      "  answer:",
+      "- id: colour",
+      "  type: text",
+      "  text: Any constraint on the look?",
+      "  answer:",
+      "",
+    ].join("\n"),
+  );
+
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Projects" }).getByText("mounting-plate", { exact: true }).click();
+  const dialog = page.getByTestId("questions-dialog");
+  await expect(dialog).toBeVisible({ timeout: 15_000 }); // opens by itself once
+  await expect(dialog).toContainText("one measurement fixes the hole spacing");
+  await expect(dialog.getByAltText("Image for: Depth of the shelf board")).toBeVisible();
+  const card = page.getByTestId("questions-measurements");
+  await expect(card).toContainText("Measured in your photos");
+  await expect(card).toContainText("board = 18.4 mm");
+  await expect(card).toContainText("how: plane 210 × 297 mm (given), perspective removed");
+  await expect(card.getByAltText(/Check image for shelf/)).toBeVisible();
+  await expect(page.getByTestId("questions-progress")).toHaveText("0 of 3 answered");
+
+  const depth = page.getByTestId("question-shelf_depth").getByRole("textbox");
+  await depth.fill("55");
+  await expect(page.getByTestId("question-shelf_depth")).toContainText("Outside the expected 10–40 mm");
+  await depth.fill("19,5");
+  await expect(page.getByTestId("question-shelf_depth")).not.toContainText("Outside the expected");
+  await expect(page.getByTestId("question-screws")).toContainText("recommended");
+  await page.getByTestId("question-screws").getByText("M3 machine screws").click();
+  await page.getByTestId("question-colour").getByRole("textbox").fill("White, matches the shelf");
+  await expect(page.getByTestId("questions-progress")).toHaveText("3 of 3 answered");
+  await page.getByRole("button", { name: "Save answers" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const saved = fs.readFileSync(path.join(folder, file), "utf8");
+  expect(saved).toMatch(/^status: answered$/m);
+  expect(saved).toContain("answer: 19.5");
+  expect(saved).toContain("answer: M3 machine screws");
+  expect(fs.readFileSync(path.join(project, "requirements.md"), "utf8")).toContain("Depth of the shelf board → 19.5 mm");
+  await expect(page.getByText(/Your answers to “Plate mounting details” wait/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Photo measurements (1)" })).toBeVisible();
+  await expect(page.getByTestId("measurement-card")).toContainText("board = 18.4 mm");
+  expect(errors).toEqual([]);
+});

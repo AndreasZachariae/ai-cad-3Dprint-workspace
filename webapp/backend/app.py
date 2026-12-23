@@ -28,7 +28,7 @@ from starlette.background import BackgroundTask
 
 import cadlib
 from cadlib import build as buildlib
-from cadlib import config, requests
+from cadlib import config, photo, questions, requests
 from cadlib.project import Project, ProjectError, list_projects, new_project
 from cadlib.schema import SLUG_RE
 from cadlib.status import project_summary
@@ -43,6 +43,7 @@ from webapp.backend.claude_runs import (
 from webapp.backend.events import EventBus, watch_projects
 from webapp.backend.jobs import BuildManager, Busy
 from webapp.backend.models import (
+    AnswersCreate,
     InitialRequirement,
     ProjectPatch,
     RequestCreate,
@@ -58,6 +59,7 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 UPLOAD_CHUNK = 1024 * 1024
 RUN_ID_RE = re.compile(r"[0-9]{8}T[0-9]{6}-[0-9a-f]{4}")
+QUESTIONS_FILE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}-[a-z0-9-]+(?:\.yaml)?")
 
 PLACEHOLDER_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>CAD workspace</title></head>
@@ -199,6 +201,11 @@ def create_app(
             reqs = [_req(r) for r in requests.list_requests(project)]
         except ProjectError as exc:
             reqs, error = [], error or str(exc)
+        try:
+            asked = [qf.to_dict() for qf in questions.list_sets(project)]
+        except ProjectError as exc:
+            asked, error = [], error or str(exc)
+        measured = [_measurement(m) for m in photo.list_measurements(project)]
         active_build = builds.active.get(project.slug)
         last_build = builds.last.get(project.slug)
         active_run = runs.active.get(project.slug)
@@ -216,6 +223,8 @@ def create_app(
             "inputs": files.input_listing(project),
             "outputs": files.output_listing(project),
             "requests": reqs,
+            "questions": asked,
+            "measurements": measured,
             "build": active_build.as_dict() if active_build else None,
             "last_build": last_build.as_dict() if last_build else None,
             "claude_run": active_run.as_dict() if active_run else None,
@@ -471,6 +480,45 @@ def create_app(
         request = requests.create_request(project, summary, text, source="web")
         return {"request": _req(request), "uploads": saved}
 
+    # -- Claude's questions (D-061) ----------------------------------------------------
+
+    @app.get("/api/projects/{slug}/questions")
+    def questions_list(slug: str) -> list[dict[str, Any]]:
+        project = get_project(slug)
+        try:
+            return [qf.to_dict() for qf in questions.list_sets(project)]
+        except ProjectError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/projects/{slug}/questions/{name}/answers")
+    async def questions_answer(slug: str, name: str, body: AnswersCreate) -> dict[str, Any]:
+        """The owner's answers from the question form: written into the question set (status
+        answered) and logged in requirements.md; with `run`, Claude continues right away."""
+        project = get_project(slug)
+        writable(project)
+        if not QUESTIONS_FILE_RE.fullmatch(name):
+            raise HTTPException(400, f"invalid question set name {name!r}")
+        if body.run is not None and builds.is_running(slug):
+            raise HTTPException(409, f"a build of {slug} is running; answer when it has finished")
+        try:
+            with changes.project_lock(project):
+                qf = questions.answer(project, name, body.answers, body.comments, body.comment)
+        except ProjectError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        run = None
+        if body.run is not None:
+            try:
+                run = runs.start(project, "", None, body.run.model, body.run.effort).as_dict()
+            except RunBusy as exc:
+                raise HTTPException(409, f"answers saved; Claude not started: {exc}") from exc
+            except ValueError as exc:
+                raise HTTPException(422, f"answers saved; Claude not started: {exc}") from exc
+            except FileNotFoundError as exc:
+                raise HTTPException(
+                    503, f"answers saved; Claude Code CLI not available: {exc}"
+                ) from exc
+        return {"questions": qf.to_dict(), "run": run}
+
     # -- files -------------------------------------------------------------------------
 
     @app.post("/api/projects/{slug}/uploads", status_code=201)
@@ -577,10 +625,13 @@ def create_app(
             raise HTTPException(409, f"a build of {slug} is running; start Claude afterwards")
         try:
             pending = requests.list_requests(project, "pending")
+            answered = questions.list_sets(project, "answered")
         except ProjectError as exc:
             raise HTTPException(400, str(exc)) from exc
-        if not pending and not body.instruction.strip():
-            raise HTTPException(400, "nothing to apply: no pending request and no instruction")
+        if not pending and not answered and not body.instruction.strip():
+            raise HTTPException(
+                400, "nothing to apply: no pending request, no answered questions, no instruction"
+            )
         try:
             run = runs.start(project, body.instruction, body.max_turns, body.model, body.effort)
         except RunBusy as exc:
@@ -655,6 +706,32 @@ def _req(request: requests.Request | None) -> dict[str, Any] | None:
     data = request.to_dict()
     data.pop("path", None)
     return data
+
+
+def _measurement(record: dict[str, Any]) -> dict[str, Any]:
+    """A saved photo measurement for the web UI (JSON-safe, fixed keys)."""
+    values = []
+    for v in record.get("values") or []:
+        if isinstance(v, dict):
+            values.append(
+                {
+                    "name": str(v.get("name", "")),
+                    "mm": v.get("mm") if isinstance(v.get("mm"), int | float) else None,
+                    "length": v.get("length") if isinstance(v.get("length"), int | float) else None,
+                    "unit": str(v.get("unit", "")),
+                }
+            )
+    return {
+        "name": str(record.get("name", "")),
+        "file": record.get("file"),
+        "image": record.get("image"),
+        "photo": str(record.get("photo") or ""),
+        "created": str(record.get("created") or ""),
+        "method": str(record.get("method") or ""),
+        "plane": str(record.get("plane") or ""),
+        "resolution": str(record.get("resolution") or ""),
+        "values": values,
+    }
 
 
 def changed_since_build(project: Project) -> list[str]:

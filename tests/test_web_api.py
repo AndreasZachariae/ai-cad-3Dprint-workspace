@@ -898,3 +898,141 @@ def test_sse_build_output_is_coalesced(live: str, projects: Path):
     changed = [d for n, d, _ in events if n == "project_changed"]
     assert 1 <= len(changed) <= 3, changed
     assert all(set(d["areas"]) <= {"output", "report"} for d in changed)
+
+
+# --- Claude's questions (D-061) -------------------------------------------------------
+
+QUESTION_SET = """\
+status: open
+summary: Plate size
+created: '2026-12-22T21:00:00'
+questions:
+- id: depth
+  type: measure
+  text: Depth of the shelf
+  unit: mm
+  estimate: 18
+  min: 10
+  max: 40
+  answer:
+- id: screws
+  type: choice
+  text: Which screws?
+  options:
+  - label: M4 wood
+  - label: M3 machine
+  recommended: M4 wood
+  answer:
+"""
+QUESTION_FILE = "2026-12-22T2100-plate-size.yaml"
+
+
+def _ask(projects: Path, slug: str = "mounting-plate") -> Path:
+    folder = projects / slug / "questions"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / QUESTION_FILE).write_text(QUESTION_SET)
+    return folder / QUESTION_FILE
+
+
+def test_questions_in_detail_list_and_answers(client: TestClient, projects: Path):
+    path = _ask(projects)
+    detail = client.get("/api/projects/mounting-plate").json()
+    [qset] = detail["questions"]
+    assert qset["file"] == QUESTION_FILE and qset["status"] == "open"
+    assert detail["summary"]["open_questions"] == 2
+    listed = {p["slug"]: p for p in client.get("/api/projects").json()}
+    assert listed["mounting-plate"]["open_questions"] == 2
+    assert client.get("/api/projects/mounting-plate/questions").json()[0]["summary"] == "Plate size"
+
+    url = f"/api/projects/mounting-plate/questions/{QUESTION_FILE}/answers"
+    r = client.post(url, json={"answers": {"depth": "19,5"}})
+    assert r.status_code == 400 and "no answer for screws" in r.text
+    r = client.post(url, json={"answers": {"depth": "deep", "screws": "M3 machine"}})
+    assert r.status_code == 400 and "not a number" in r.text
+    r = client.post("/api/projects/mounting-plate/questions/project.yaml/answers", json={})
+    assert r.status_code == 400 and "invalid question set name" in r.text
+    r = client.post(
+        url,
+        json={
+            "answers": {"depth": "19,5", "screws": "M3 machine"},
+            "comments": {"depth": "at the front"},
+            "comment": "thanks",
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["run"] is None and body["questions"]["status"] == "answered"
+    saved = path.read_text()
+    assert "answer: 19.5" in saved and "comment: at the front" in saved
+    log = (projects / "mounting-plate" / "requirements.md").read_text()
+    assert "Depth of the shelf → 19.5 mm (at the front)" in log
+    # answered questions are work for a run, without a pending request
+    summary = client.get("/api/projects/mounting-plate").json()["summary"]
+    assert summary["open_questions"] == 0 and summary["answered_questions"] == 1
+
+
+def test_answers_start_a_run_with_the_run_id(client: TestClient, projects: Path, tmp_path: Path):
+    _ask(projects)
+    url = f"/api/projects/mounting-plate/questions/{QUESTION_FILE}/answers"
+    r = client.post(
+        url,
+        json={
+            "answers": {"depth": 20, "screws": "M4 wood"},
+            "run": {"model": "sonnet", "effort": "medium"},
+        },
+    )
+    assert r.status_code == 200, r.text
+    run = r.json()["run"]
+    assert run["prompt"] == "/cad-apply mounting-plate" and run["model"] == "sonnet"
+    final = wait_run(client, "mounting-plate", run["id"])
+    assert final["status"] == "succeeded"
+    record = json.loads((tmp_path / "fake-claude.json").read_text())
+    assert record["run_id"] == run["id"]  # `cad status` tells Claude the run is headless
+    assert int(record["argv"][record["argv"].index("--max-turns") + 1]) == 200
+
+
+def test_a_run_may_start_for_answered_questions_only(client: TestClient, projects: Path):
+    path = _ask(projects)
+    r = client.post("/api/projects/mounting-plate/claude-runs")
+    assert r.status_code == 400 and "no answered questions" in r.text
+    path.write_text(
+        QUESTION_SET.replace("status: open", "status: answered")
+        .replace("  answer:\n- id: screws", "  answer: 18\n- id: screws")
+        .replace("  recommended: M4 wood\n  answer:", "  recommended: M4 wood\n  answer: M4 wood")
+    )
+    r = client.post("/api/projects/mounting-plate/claude-runs")
+    assert r.status_code == 202, r.text
+    wait_run(client, "mounting-plate", r.json()["id"])
+
+
+def test_photo_measurements_in_detail_and_served(client: TestClient, projects: Path):
+    """Saved photo measurements (D-063): values and check image in the detail, PNG served."""
+    folder = projects / "mounting-plate" / "measurements"
+    folder.mkdir()
+    (folder / "shelf.png").write_bytes(png_bytes())
+    (folder / "shelf.yaml").write_text(
+        "name: shelf\nphoto: input/images/shelf.jpg\ncreated: 2026-12-22T20:55\n"
+        "method: plane 210 × 297 mm (given)\nresolution: 0.1–0.2 mm/px\n"
+        "values:\n- {name: board, mm: 18.4, length: 18.4, unit: mm, ratio: 1.0}\n",
+        encoding="utf-8",
+    )
+    (folder / "broken.yaml").write_text("values: [\n", encoding="utf-8")
+    detail = client.get("/api/projects/mounting-plate").json()
+    by_name = {m["name"]: m for m in detail["measurements"]}
+    shelf = by_name["shelf"]
+    assert shelf["image"] == "measurements/shelf.png"
+    assert shelf["values"] == [{"name": "board", "mm": 18.4, "length": 18.4, "unit": "mm"}]
+    assert shelf["created"] == "2026-12-22T20:55" and shelf["resolution"] == "0.1–0.2 mm/px"
+    assert by_name["broken"]["method"] == "unreadable record" and by_name["broken"]["image"] is None
+    r = client.get("/api/projects/mounting-plate/files/measurements/shelf.png")
+    assert r.status_code == 200 and r.content.startswith(b"\x89PNG")
+
+
+def test_question_images_are_served(client: TestClient, projects: Path):
+    folder = projects / "mounting-plate" / "questions" / "2026-12-22T2100-plate-size"
+    folder.mkdir(parents=True)
+    (folder / "depth.png").write_bytes(png_bytes())
+    r = client.get(
+        "/api/projects/mounting-plate/files/questions/2026-12-22T2100-plate-size/depth.png"
+    )
+    assert r.status_code == 200 and r.content.startswith(b"\x89PNG")

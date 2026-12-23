@@ -29,7 +29,7 @@ TOP_LEVEL_FILES = {
     "changelog.md",
     "report.md",
 }
-SERVED_DIRS = {"input", "output", "requests"}
+SERVED_DIRS = {"input", "output", "requests", "questions", "measurements"}
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 THUMB_SIZE = 320
 THUMB_DIR = ".thumbs"
@@ -188,13 +188,17 @@ def thumbnail_path(image: Path) -> Path:
 
 
 def ensure_thumbnail(image: Path) -> Path | None:
-    """A PNG thumbnail (longest side THUMB_SIZE) next to the image, made on demand.
-    None if Pillow cannot read the format (HEIC without a plugin)."""
+    """A PNG thumbnail (longest side THUMB_SIZE) next to the image, made on demand
+    (HEIC too, through pillow-heif). None if Pillow cannot read the format."""
     thumb = thumbnail_path(image)
     if thumb.is_file() and thumb.stat().st_mtime >= image.stat().st_mtime:
         return thumb
     try:
         from PIL import Image, ImageOps
+
+        from cadlib.photo import register_heif
+
+        register_heif()
 
         with Image.open(image) as img:
             img = ImageOps.exif_transpose(img)
@@ -250,9 +254,13 @@ def output_listing(project: Project) -> list[dict]:
     files = []
     for p in sorted(out.rglob("*")):
         rel = p.relative_to(out)
-        if not p.is_file() or rel.parts[0] == "runs":
+        if not p.is_file() or rel.parts[0] in ("runs", "scratch"):
             continue
-        files.append({"path": f"output/{rel.as_posix()}", "size": p.stat().st_size})
+        try:
+            size = p.stat().st_size
+        except FileNotFoundError:  # a build is replacing output/ right now
+            continue
+        files.append({"path": f"output/{rel.as_posix()}", "size": size})
     return files
 
 

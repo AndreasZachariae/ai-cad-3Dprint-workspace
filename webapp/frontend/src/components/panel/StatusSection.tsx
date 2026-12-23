@@ -98,6 +98,7 @@ function ClaudeBox() {
   const [dialog, setDialog] = useState(false);
   if (!detail) return null;
   const pending = detail.requests.filter((r) => r.status === "pending");
+  const answered = detail.questions?.filter((q) => q.status === "answered") ?? [];
   const mine = run && run.slug === detail.slug ? run : null;
   const running = mine && (mine.status === "running" || mine.status === "cancelling");
   const placeholder = detail.project && detail.summary.build === "never";
@@ -135,7 +136,14 @@ function ClaudeBox() {
         ) : (
           <Tip content="Describe a change (long text, photos), see and pick the model and effort, then apply it with Claude or save it as a request">
             <Button onClick={() => setDialog(true)}>
-              <Bot /> {placeholder ? "Generate with Claude…" : pending.length ? `Apply changes with Claude… (${pending.length} pending)` : "Apply changes with Claude…"}
+              <Bot />{" "}
+              {answered.length
+                ? "Continue with Claude… (answers ready)"
+                : placeholder
+                  ? "Generate with Claude…"
+                  : pending.length
+                    ? `Apply changes with Claude… (${pending.length} pending)`
+                    : "Apply changes with Claude…"}
             </Button>
           </Tip>
         )}
