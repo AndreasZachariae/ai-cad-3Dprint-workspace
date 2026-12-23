@@ -13,7 +13,7 @@ until 1.0; it is in the git history before the 1.0 commit (D-053).
 | D-002 | Base image and container tooling | M0 |  |
 | D-003 | Venv location and dependency baking | M0 |  |
 | D-004 | Initial uv.lock generated on the host via Docker | M0 |  |
-| D-005 | Firewall fetched at a pinned commit, not vendored, disabled | M0 |  |
+| D-005 | Firewall fetched at a pinned commit, not vendored, disabled | M0 | removed by D-063 |
 | D-006 | Guard hook design | M0 | extended by D-045 (bypass review) |
 | D-007 | Package layout and build backend | M0 |  |
 | D-008 | Known conflict for M1: build123d-mcp vs. build123d 0.14 | M0 | resolved by D-011 |
@@ -1458,3 +1458,220 @@ at $0.91–0.92 because that run chose a second round. The build summary now als
 `measures()` values, which that run still looked up in `report.md`. `cad changelog` now changes
 `model.py` (formatting only); an editor holding the file must re-read it. `ruff` stays out
 of the allow list: `cad` runs it.
+
+
+## D-061 Information first: questions to the owner, reference and photo tools, fewer dead ends (2026-12-22)
+Context: The owner wants Claude to gather everything a design needs (photos, reference files,
+the web) and to ask what is still open before it models, and asked to remove what keeps a
+run from modelling well. The three web UI runs of `herrnhuter-star` (Opus 5.6, high effort;
+91, 46 and 26 turns) showed:
+- WebSearch and WebFetch are not in the allow list, so a headless run refused them (four
+  calls: a Thingiverse page, two product pages). The sizes came from estimates instead.
+- No way to ask in a headless run: the first run ended with a "please measure these first"
+  table in its reply, which the owner had to answer as a new free-text request.
+- `cad build` empties `output/`, where CLAUDE.md told Claude to put scratch scripts: three
+  scripts were deleted mid-run and written again (`fit.py`, `fit_check.py`, `scratch_point.py`).
+- trimesh's optional packages were missing: `mesh.section().discrete`, `slice_mesh_plane`
+  and `.split()` failed (shapely, networkx) in all three runs.
+- Each run wrote its own mesh analysis script (bounds, sections, hole sizes, plots), 3–8 tool
+  calls each, and zoomed into photos with ad-hoc PIL one-liners.
+- Scratch scripts could not load the model (`import model`) or a reference
+  (`load_ref(): no active project`).
+- Raw OCP guesses: OCP 8 has `TopoDS.Shell`, not `TopoDS.Shell_s`, and no
+  `TopTools_IndexedDataMapOfShapeListOfShape`; a script hunted the open edges that the
+  "Geometry valid" check reported without a location.
+- Refusals for `sed -i`, heredocs and `&` + `wait`; run 1 used 91 of 100 turns.
+Decision:
+- **Questions** (`cadlib/questions.py`, `docs/questions.md`): one YAML set per ask in
+  `projects/<slug>/questions/`, types `measure` (unit, estimate, plausible range), `choice`
+  (options, recommendation, "other", multiple) and `text`, optional image per question.
+  `cad questions add` validates Claude's draft (pydantic, unknown fields are errors) and
+  copies images from outside `input/` next to the set; `answer` (chat answers, also what the
+  web UI calls), `done`, `list`. Every question needs an answer or a remark ("cannot
+  measure"). Answers are logged in `requirements.md`. One open set at a time. `cad status`
+  prints open sets and answered ones in full; `cad changelog` lists the sets used.
+- Web UI: the set is a form (banner on the project, opens once by itself, `?N` in the
+  project list): number field with unit, "use estimate" and a range warning (not a refusal);
+  options with the recommendation; "Other"; text; a remark per question; a general comment;
+  model and effort; "Save answers" or "Send answers and continue" (starts `/cad-apply`).
+  `POST /api/projects/{slug}/questions/{file}/answers`. A run may start with answered sets
+  and no pending request. Runs get `CAD_RUN_ID`, so `cad status` and `cad questions add` tell
+  Claude it is headless: ask through the form, then stop (no build, no changelog).
+- **Information first** in CLAUDE.md §3 and the skills: design facts are gathered fully and
+  first (owner's words, `cad ref`, `cad photo`, the web), workspace context stays small (D-060
+  unchanged). Then one question set for what is open and decisive; design choices are
+  Claude's; low-impact values are `source: claude` assumptions. Values still needed go into a
+  question set, not into a table in the reply.
+- `cad ref <slug> [file] [--axis] [--sections|--at] [--plot]` (`cadlib/refs.py`): bounds,
+  volume, bodies, sections with outline and hole sizes (round holes as Ø, symmetric regions
+  grouped), and two images in `output/scratch/refs/` (sections; four views in the review
+  sheet layout). `cadlib.project.load_ref_solid()` / `cadlib.refs.mesh_solid()`: a watertight
+  mesh as an exact solid (planar faces, coplanar merged; 1136 triangles → 614 faces in 2 s).
+- `cad photo <slug> <image>` (`cadlib/photo.py`): the upright photo with a pixel grid in
+  original coordinates, `--crop` to zoom, `--seg` lengths in pixels and ratios, scaled by
+  `--ref` (a known length) or `--plane` (four corners of a known rectangle, homography). Writes
+  a marked image with labelled arrows that also serves as a question's image.
+- `output/scratch/` is kept by `cad build` (with `runs/`) and left out of `report.outputs`, the
+  output list and the zip. `cadlib.scratch.open_model(slug, **params)` loads and builds the
+  model and activates the project; `load_ref()` also finds the project of a script inside it;
+  `cadlib.project.use_project()` activates one explicitly.
+- The "Geometry valid" check names up to four open edges with their centers and lengths.
+- trimesh is a direct dependency with shapely, networkx, rtree and manifold3d (ranges; not
+  part of the locked CAD toolchain).
+- The build123d-reference skill lists the OCP 8 names and the trimesh calls that work.
+- Headless runs: `--max-turns` default 100 → 200 (gathering and asking take turns; the
+  5-round loop still bounds the modelling).
+- Web access in `.claude/settings.json` is the owner's decision: proposed, not applied here.
+Consequences: A first model can take two runs (ask, then build) and the owner answers in a
+form instead of writing a request. Question sets are history like requests. The skills
+assume web access; when it is refused, Claude says so and continues without it.
+
+## D-062 Web access on, perspective-free photo measurement, analysis packages, rules tested (2026-12-22)
+Context: The owner approved web access for Claude (proposed in D-061), asked for every
+package that may help Claude analyse photos and sources, and asked that photos be measured
+with the perspective removed first, then zoomed. The next headless run of `herrnhuter-star`
+(still on the old server: 100 turns, no question support) had one failed call: an `ls` of
+`questions/` and `output/scratch/` (not there yet) and of the renders of `torch-holder-a/b`,
+which the owner's words mention ("like the torch holder"); `cad status` showed neither.
+Older runs (`robotrainer-battery`, `stadia-controller-holder`) were refused `ruff`, `grep`
+with braces, `sed -i`, heredocs and `/tmp` files: commands the rules of that time recommended
+or did not rule out.
+Decision:
+- `.claude/settings.json` allows `WebSearch` and `WebFetch` (all domains). The guard still
+  blocks pushing, deleting projects and writing into `.git/`. The optional devcontainer
+  firewall (off by default, spec §11) would still block most sites.
+- New direct dependencies (ranges; not part of the locked CAD toolchain):
+  `opencv-python-headless`, `scikit-image`, `pillow-heif` (HEIC photos in `cad photo` and the
+  web thumbnails), `pypdfium2` (datasheet pages as images); `scipy`, `sympy` and
+  `scikit-learn` were indirect and are now named so an upgrade cannot drop them.
+  `docs/model-api.md` lists what is installed, so a run does not probe or give up.
+- `cad photo`, perspective first: `--find-rect` proposes rectangles (contours of edges and
+  Otsu masks, four convex corners, snapped sub-pixel; kept only if their corners are right
+  angles in space for the EXIF focal length, ±10°, which drops shadows and other
+  quadrilaterals) with their side ratio and a ready `--plane` value. `--plane` takes
+  `=WxH`, `=W` or no size: the missing side comes from the side ratio, which the focal length
+  (EXIF "35 mm equivalent", else estimated from the corners) gives exactly (Zhang & He 2007);
+  without any size the plane is in relative units until a `--ref` scales it. `--snap R`
+  moves the corners onto the strongest image corner within R px. `--rectify` warps the
+  photo onto the plane (homography, OpenCV) and shows it with a mm grid; `--crop`, `--seg`
+  and `--ref` then take plane mm, and a crop is drawn from the photo at up to 4× its own
+  resolution. The output names the resolution the photo has in that plane (mm/px). Tested
+  on a synthetic A4 photo at 35° tilt: 120.00 and 180.00 mm measured for 120 and 180.
+- `cad status` lists the files in `output/scratch/` (newest first) and other projects
+  whose slug words appear in the purpose, a pending request or an answer ("torch holder" →
+  `torch-holder-a`, `torch-holder-b`), with "`cad status <slug>` gives their files and review
+  sheet". CLAUDE.md §3 says to use that for another project instead of listing folders.
+- `tests/test_rules.py`: every command CLAUDE.md, the `cad-*` skills, `docs/questions.md` and
+  `docs/model-api.md` name in code is allowed by `.claude/settings.json` and passes the
+  guard (97 concrete commands), unless the docs name it as forbidden or as the owner's
+  command; web access stays allowed and pushing denied. A rule that recommends a refused
+  command now fails CI instead of a headless run.
+Consequences: Photo measurements are true to scale in the chosen plane; what stands above it
+is not, and the output says so. Asking the owner for one photo of a part on a sheet of paper
+can replace several measurement questions (docs/questions.md). The venv grows by about
+230 MB (1.8 → 2.0 GB), mostly OpenCV.
+
+## D-063 Photo check images, saved measurements, no firewall, "does this container need a rebuild?" (2026-12-22)
+Context: The owner (1) will not turn on the devcontainer firewall and asked to remove what is
+not needed; (2) wants to see, for every photo measurement, what it was taken from (corners,
+grid, points) to catch a point on an artifact, ideally in the question form, and a ruler or
+caliper in a photo used as a reference; (3) asked to verify that every package is installed
+after a rebuild; (4) reported that after the last rebuild VS Code again did not reconnect by
+itself, and that after **Reload Window** it at once asked to rebuild again.
+Findings for (4), from the logs inside the container (the host side is not visible from
+here): the image was built at about 17:13–17:14, but the VS Code server in the new container
+started only at 17:26 and ran 31 s before the window closed; the next server start was 20:51.
+So the 12 minutes passed on the host, before the server was installed (the Dev Containers
+extension's handoff after a rebuild), not in the container. The container side started
+clean: `post-create` ok, `cad doctor` 0 problems. The `.devcontainer/` files had not changed
+since 2026-12-21, so the rebuild prompt after the reload was not caused by a file change in
+the repo (most likely state the extension kept from the interrupted rebuild: an inference).
+Seen in the server logs, not the cause but noise: the extensions volume holds Copilot
+versions this VS Code (1.98.2) cannot run (copilot 1.388.0 needs ^1.103, copilot-chat 0.48.1
+needs ^1.120), and the unpinned Claude Code extension updates itself on each attach. The build
+context was the whole repository: about 360 MB (node_modules 231 MB, projects 102 MB) sent to
+Docker on every rebuild, which slows the step where the extension waits.
+Decision:
+- Firewall removed: `.devcontainer/fetch-firewall.sh` (D-005), the ignored
+  `init-firewall.sh`, its commented block in `devcontainer.json`, its `.gitignore` entry and the
+  packages only it needed (`iptables ipset iproute2 dnsutils aggregate`). Spec §2 and §11 say
+  so; §11's allow list names WebSearch/WebFetch (D-062).
+- `.dockerignore` (whitelist): the build context is `pyproject.toml`, `uv.lock`,
+  `.devcontainer/Dockerfile` and `devcontainer.json`, a few hundred kB.
+- The image records what it was built from: `COPY .devcontainer/Dockerfile
+  .devcontainer/devcontainer.json /etc/cad-container/` (last layer). `cad doctor` compares
+  them with the workspace: "no rebuild needed", or which file changed after the build (FAIL,
+  fix: rebuild). A rebuild prompt can now be checked with **Run Doctor** before rebuilding.
+- `cad doctor` also runs `uv sync --frozen --check` (every package of `uv.lock` installed at
+  its locked version: "venv matches uv.lock (all 143 packages)") and an import-and-use probe
+  of the analysis stack (OpenCV contours, scikit-image, SciPy, SymPy, scikit-learn, Shapely,
+  trimesh section with manifold3d and rtree, pypdfium2, pillow-heif), in parallel: 26
+  checks, about 3.5 s. Verified here: a fresh venv from `pyproject.toml` + `uv.lock` the way
+  the Dockerfile builds it (`uv sync --frozen --no-install-project`, 19 s) passes the probe,
+  and `ldd` finds every shared library of cv2, pillow-heif, scikit-image, pypdfium2,
+  manifold3d and rtree in the base image (their wheels bring their own), so the Dockerfile
+  needs no new apt packages.
+- `container.sh logs` (host) reads the Dev Containers logs of VS Code from the last 3 days:
+  for the newest four window sessions (`remoteContainers-*.log`, the main log) the pauses of
+  20 s or more (with the line VS Code waited after), the steps that took 5 s or more, and
+  the error and rebuild lines; then which containers VS Code stopped when a window closed
+  (`shutdownMonitor-*.log`). Lines are cut at 220 characters (one holds the whole host
+  environment). The first version printed only the newest log of any kind, which was a
+  shutdown monitor's, not the main log.
+- First evidence from the owner's 2026-12-23 rebuild (markers in this container): the image
+  was built at 11:49:02 (Berlin), the container started at 11:49:34, but VS Code's first
+  command in it (`/var/devcontainer/.patchEtc*Marker`) ran at 11:58:48, followed by the
+  server install and post-create. So the 9 minutes passed on the host between the container
+  start and the first exec; the main log will show the step. The container was then stopped
+  and started again (PID 1 at 11:59:22), as the shutdown monitor does 10 s after a window
+  closes when no other VS Code session is in the container yet. Doctor in the new container:
+  "no rebuild needed", so the rebuild prompt after the reload was not real. The owner's
+  `container.sh logs` confirmed the restart: the first connected session ended at 10:59:08Z,
+  the shutdown monitor ran `docker stop 3a00c9556c4f` at 10:59:18 while the next session
+  (10:59:11–10:59:20) was still connecting, and the session after it started the container
+  again. The owner keeps the default `shutdownAction` (a `none` would avoid this race).
+  `container.sh logs [N]` shows the last N sessions (default 6, the rebuild session was the
+  fifth) and leaves out what an idle connected session logs (extension-cache checks every
+  60 s, port forwarding, probe exit codes). `logs 8` then showed the rebuild window's
+  session (10:48:03–10:58:46Z): it logged "Internal initialization of dev container support
+  package..." and then nothing for 638 s, until `docker version` at 10:58:45; it built and
+  started nothing. The image build (10:48:44–10:49:27Z) and the container start (10:49:34Z)
+  are in no VS Code log, and post-create ran only once (by VS Code, 10:58:53Z). The same
+  host-side step took 23 s at a later Reload Window (12:49:33–12:49:56Z), longer than the
+  shutdown monitor's 10 s, so that reload also stopped and restarted the container. The stall
+  is in VS Code on the host, before any Docker or container command; nothing in this
+  repository runs there. The host's `exthost.log` and `renderer.log` for 11:48–11:58
+  (Berlin) show what that window was: at 11:48:01 the remote window closed and reopened as a
+  *local* window (local extension host, local extensions activated by the folder), which
+  then did nothing until 11:58:46, when it reopened in the container and connected in
+  5.1 s. So VS Code did not try and fail to reconnect for 10 minutes: it was not trying. The
+  same log lists about 80 downloaded extension updates VS Code 1.98.2 cannot load, among
+  them Dev Containers 0.409–0.491 (need ^1.99/^1.101): the host's VS Code has not been
+  updated since March 2025, so the extension is stuck at 0.401.0.
+- Photo check image: every `cad photo ... --seg` writes `output/scratch/photos/<stem>-check.png`
+  (1600 px wide): a header with the values, how they were scaled, the plane and the
+  resolution; left the photo with the rectangle corners (green, numbered), the reference
+  (white) and each segment drawn; right the view it was measured in (rectified with its
+  grid, or the photo crop with its pixel grid); below, an enlarged close-up of every point
+  used with a crosshair and its pixel coordinates. A point on a shadow, a rounded corner or a
+  reflection shows at once. Claude reads it before using a value.
+- `--save <name>` keeps a measurement: `measurements/<name>.yaml` (values in mm or plane
+  units, method, plane note, corners, resolution, the command that reproduces it) and
+  `<name>.png` (the check image). `cad status` lists them; the web UI shows them under
+  "Photo measurements" (check image, values, method, plane, resolution; nothing hidden), and
+  a question set's new `measurements: [<name>]` shows them in the question form above the
+  questions ("Measured in your photos: check the marked points"). `cad questions add`
+  rejects a name with no saved record. The check images show the photos, so a tracked
+  project keeps them local like `input/images/` (`.gitignore`).
+- A ruler or caliper in a photo is a known length: crop to its scale, take two graduation
+  marks far apart as `--ref` (10 and 90 mm → `=80`); a caliper's display is a reading, its
+  jaws a known gap (CLAUDE.md §3, the skills, docs/questions.md).
+- Fixes found on the way: the text and the check image use DejaVu Sans (Pillow's default
+  font has no × or –); a plane in relative units printed lengths as "px" (the unit key was
+  overwritten); after a `--ref` the plane note no longer says "give =W or --ref for mm".
+Consequences: The owner sees on one image which pixels a value came from. The next rebuild
+is needed (Dockerfile and devcontainer.json changed here); after it, doctor's first lines
+say whether the container matches the files, whether every locked package is installed and
+whether the photo tools work. If the reconnect still hangs, `container.sh logs` shows the
+host side, which this container cannot see. Clearing the incompatible Copilot extensions is
+`container.sh reset-vscode-server` (optional).

@@ -47,7 +47,7 @@ Non-goals (for now):
 - Parsing Fusion `.f3d` files (accepted as uploads, but the owner must export STEP from Fusion to use them as geometry)
 - Multi-user use, authentication, cloud hosting, remote access
 - Windows or macOS hosts (the host is Linux; other hosts may work but are untested)
-- A network firewall in the container (the owner opted out; see §11 for the optional path)
+- A network firewall in the container (the owner opted out; the optional script was removed, D-063)
 
 ## 3. Fixed decisions (from the interview, 2026-12-18)
 
@@ -228,6 +228,11 @@ projects/<slug>/
 ├── requirements.md       # owner's requirements in their own words, dated, append-mostly
 ├── requests/             # change requests (from web UI or chat), one file each, with status
 │   └── 2026-12-18T1430-add-cable-slot.md
+├── questions/            # Claude's questions to the owner + answers, one YAML set each (D-061)
+│   └── 2026-12-22T2140-socket-size.yaml
+├── measurements/         # photo measurements kept by `cad photo --save` (D-063)
+│   ├── socket-length.yaml   # values, method, plane, corners, the command
+│   └── socket-length.png    # check image: points used, rectified grid, close-ups
 ├── input/                # binaries gitignored
 │   ├── images/           # photos (+ generated thumbnails in .thumbs/)
 │   ├── refs/             # STEP / STL / F3D reference files
@@ -244,7 +249,9 @@ projects/<slug>/
     ├── renders/<part>_{iso,front,top,right,print,sheet}.png, assembly_iso.png
     ├── viewer/scene.json # tessellated for three-cad-viewer (+ bed, overhangs, refs)
     ├── params.json       # param schema + current values (for UI sliders)
-    └── report.json       # machine-readable checks and measurements
+    ├── report.json       # machine-readable checks and measurements
+    ├── scratch/          # Claude's scratch scripts and images: kept by `cad build` (D-061)
+    └── runs/             # web UI Claude run logs: kept by `cad build` (D-038)
 ```
 
 Slugs are kebab-case and unique. Creating a project never overwrites an existing slug.
@@ -432,7 +439,7 @@ claude -p "/cad-apply <slug>" --output-format stream-json --verbose \
        --permission-mode acceptEdits --max-turns <N>
 ```
 
-The same `.claude/settings.json` (rules, hooks, allowed tools) applies. **VERIFY** the current CLI flags. Billing (D-058): with the Claude plan login, `claude -p` counts against the same plan usage limits as interactive Claude Code (the Agent SDK credit announced for 2026-06-15 was paused); with `ANTHROPIC_API_KEY` set it bills that API key. The UI says which applies and offers "Copy command for VS Code chat" as the alternative.
+The same `.claude/settings.json` (rules, hooks, allowed tools) applies. **VERIFY** the current CLI flags. The run gets `CAD_RUN_ID` in its environment: `cad status` tells Claude it is headless, so it asks the owner only through a question set (`cad questions add`, docs/questions.md) and stops; the web UI shows the set as a form whose answers start the next run (D-061). Billing (D-058): with the Claude plan login, `claude -p` counts against the same plan usage limits as interactive Claude Code (the Agent SDK credit announced for 2026-06-15 was paused); with `ANTHROPIC_API_KEY` set it bills that API key. The UI says which applies and offers "Copy command for VS Code chat" as the alternative.
 
 ## 11. Hard rules (`.claude/settings.json` + hooks)
 
@@ -443,11 +450,11 @@ Enforced (cannot be talked around):
 3. **No deletion of project folders**: the hook blocks `rm -r`, `rmdir`, `git rm -r`, `mv`/`find -delete`/`shutil.rmtree` patterns that target `projects/<slug>` or `projects/` itself. Deleting single files inside `output/` is allowed (regenerable). The web UI has no delete action. Projects are archived via `status: archived`.
 4. Writing into `.git/` is denied (`permissions.deny` for Edit/Write on `.git/**`).
 
-Allowed without prompt (`permissions.allow`): `Bash(cad:*)`, `Bash(uv run:*)`, `Bash(python:*)`, `Bash(git status:*)`, `Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git add:*)`, `Bash(git commit:*)`, the build123d-mcp tools, and Read/Edit/Write within the repo.
+Allowed without prompt (`permissions.allow`): `Bash(cad:*)`, `Bash(uv run:*)`, `Bash(python:*)`, `Bash(git status:*)`, `Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git add:*)`, `Bash(git commit:*)`, the build123d-mcp tools, `WebSearch` and `WebFetch` (D-062), and Read/Edit/Write within the repo. The full list is `.claude/settings.json`; `tests/test_rules.py` checks that every command the docs recommend is on it.
 
 Soft rules (in `CLAUDE.md`, not enforced): dependencies only via `pyproject.toml`/Dockerfile + rebuild; never modify binary inputs; `requirements.md` append-only; outputs must stay regenerable; no toolchain upgrades without request.
 
-Optional, off by default: the Anthropic reference `init-firewall.sh` with an allowlist (Anthropic, GitHub, PyPI, npm, VS Code marketplace). Keep the script in `.devcontainer/` but disabled, so it can be enabled later.
+No network firewall: the owner does not plan to use one, so the optional Anthropic `init-firewall.sh` (fetched at a pinned commit, D-005) and its packages were removed (D-063).
 
 The guard hook has unit tests (`tests/test_guard.py`) covering positive and negative command examples.
 
@@ -510,6 +517,7 @@ Bind uvicorn to `0.0.0.0` inside the container but forward only to `localhost` o
 - **Parameters**: sliders/number inputs from `params.json` → "Rebuild" runs `cad build` with overrides (no Claude), shows progress, and reloads the viewer. A tick box per parameter shows its dimension line in the viewer (on by default); parameters without a line fold into "More parameters" when there are 4 or more. "Measured dimensions" lists the lines no parameter sets (on by default when they check a requirement, others can be ticked) and marks the values the last rebuild changed (D-057).
 - **Viewer**: three-cad-viewer with measure tools; **permanent bbox overlay** (per part and assembly); toggles for print bed + build volume of the selected printer, design vs. print orientation, overhang highlighting, ghosted refs, clipping. Tabs for the drawing (SVG, zoomable) and renders.
 - **Claude run**: "Apply changes with Claude" opens the change dialog (D-054): a large text field, drag-and-drop photos and reference files, the pending requests, and the model and effort of the run (recommended preset preselected, changeable; models by exact id, e.g. Opus 5.6 = `claude-opus-5-6`, D-059). The Claude box in the status panel names the model and effort the next run uses. "Save as request" writes `requests/<ts>.md` (listing the attached files, saved to `input/`); "Apply with Claude" also starts `POST /api/projects/{slug}/claude-runs` → headless run (§10.4). Live log via SSE (assistant text + tool calls, condensed), cancel button, one run per project (lock file) and one globally. On completion the viewer reloads and the status updates. Fallback button: copy `/cad-apply <slug>` to the clipboard for the VS Code chat.
+- **Claude's questions** (D-061): an open question set (`questions/*.yaml`) shows as a banner on the project and opens once by itself as a form: per measurement a number field with the unit, Claude's estimate ("use estimate") and its plausible range (a value outside it is flagged, not refused), the marked photo; per decision the options with Claude's recommendation and "Other"; otherwise a text field; a remark per question ("cannot measure") counts as an answer. "Save answers" writes them into the set and logs them in `requirements.md`; "Send answers and continue" also starts the headless run. The project list shows `?N` for open questions.
 - **Downloads**: STL per part (print orientation), STEP per part/assembly, SVG drawings, a zip of all outputs.
 
 ### 13.4 API (sketch)
@@ -526,6 +534,7 @@ GET    /api/projects/{slug}/files/{path}     inputs/outputs (traversal-safe)
 POST   /api/projects/{slug}/build            rebuild with current overrides
 GET    /api/projects/{slug}/scene            viewer scene.json
 POST   /api/projects/{slug}/claude-runs      start headless run {model, effort}   DELETE …/{id} cancel
+POST   /api/projects/{slug}/questions/{file}/answers   the owner's answers {answers, comments, comment, run?}
 GET    /api/events                           SSE: project_changed, build_progress, run_log
 ```
 

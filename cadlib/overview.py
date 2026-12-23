@@ -11,6 +11,7 @@ editing them anyway.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -71,6 +72,54 @@ def _inputs(project: Project) -> dict[str, Any]:
     }
 
 
+SCRATCH_SHOWN = 15  # scratch entries listed by name; the rest counted
+
+
+def _scratch(project: Project) -> list[str]:
+    """What earlier runs left in output/scratch/ (kept by builds), newest first; a folder
+    as `name/ (n files)`."""
+    folder = project.output_dir / "scratch"
+    if not folder.is_dir():
+        return []
+    entries = []
+    for path in folder.iterdir():
+        if path.name.startswith("."):
+            continue
+        if path.is_dir():
+            files = [f for f in path.rglob("*") if f.is_file()]
+            newest = max((f.stat().st_mtime for f in files), default=path.stat().st_mtime)
+            count = f"{len(files)} file" + ("" if len(files) == 1 else "s")
+            entries.append((newest, f"{path.name}/ ({count})"))
+        else:
+            entries.append((path.stat().st_mtime, path.name))
+    return [name for _, name in sorted(entries, reverse=True)]
+
+
+def _slug_phrase(slug: str) -> str:
+    """The words a person uses for a project: `torch-holder-a` → `torch holder`."""
+    words = slug.split("-")
+    while len(words) > 1 and (len(words[-1]) == 1 or words[-1].isdigit()):
+        words.pop()
+    return " ".join(words)
+
+
+def mentioned_projects(project: Project, texts: list[str]) -> list[str]:
+    """Other projects whose name the purpose, requests or answers mention ("like the torch
+    holder"): their files and sheets are one `cad status <slug>` away."""
+    from cadlib.project import list_projects
+
+    words = " ".join(re.sub(r"[^a-z0-9]+", " ", t.lower()) for t in texts if t)
+    words = f" {' '.join(words.split())} "
+    found = []
+    for other in list_projects(project.dir.parent):
+        if other.dir == project.dir:
+            continue
+        phrase = _slug_phrase(other.slug)
+        if len(phrase) >= 5 and f" {phrase} " in words:
+            found.append(other.slug)
+    return found
+
+
 def _changed_after_build(project: Project, report: dict[str, Any] | None) -> list[str]:
     """Files whose content differs from the inputs of the last build."""
     if report is None:
@@ -86,6 +135,8 @@ def _changed_after_build(project: Project, report: dict[str, Any] | None) -> lis
 def overview(project: Project) -> dict[str, Any]:
     """The data behind `cad status` (also its --json output)."""
     from cadlib import build
+    from cadlib.photo import list_measurements, values_text
+    from cadlib.questions import list_sets
     from cadlib.requests import list_requests
 
     pf = project.load()
@@ -112,6 +163,13 @@ def overview(project: Project) -> dict[str, Any]:
         {"file": q.name, "source": q.meta.source, "summary": q.meta.summary, "body": q.body}
         for q in list_requests(project, "pending")
     ]
+    asked = [qf.to_dict() for qf in list_sets(project) if qf.data.status != "done"]
+    said = [pf.purpose or ""] + [q["body"] for q in pending]
+    said += [
+        f"{q.get('text', '')} {q.get('answer', '')} {q.get('comment', '')}"
+        for qs in asked
+        for q in qs.get("questions", [])
+    ]
     data: dict[str, Any] = {
         "slug": project.slug,
         "dir": str(project.dir),
@@ -125,9 +183,23 @@ def overview(project: Project) -> dict[str, Any]:
         if project.model_path.is_file()
         else 0,
         "inputs": _inputs(project),
+        "scratch": _scratch(project),
+        "measurements": [
+            {
+                "name": m.get("name"),
+                "photo": m.get("photo"),
+                "created": str(m.get("created", "")),
+                "values": values_text(m),
+                "image": m.get("image"),
+            }
+            for m in list_measurements(project)
+        ],
+        "mentioned_projects": mentioned_projects(project, said),
         "requirements": requirements,
         "archived": archived,
         "pending_requests": pending,
+        "questions": asked,
+        "headless_run": os.environ.get("CAD_RUN_ID") or None,
         "last_iteration": newest_changelog_entry(project),
         "build": None,
     }
@@ -192,6 +264,28 @@ def text(data: dict[str, Any]) -> str:
     )
     if inp["notes"]:
         lines += ["  input/notes.md:"] + [f"    {ln}" for ln in inp["notes"].splitlines()]
+    if data["scratch"]:
+        shown = data["scratch"][:SCRATCH_SHOWN]
+        more = len(data["scratch"]) - len(shown)
+        lines.append(
+            "  output/scratch/ (earlier runs, kept by builds; newest first): "
+            + ", ".join(shown)
+            + (f", … {more} more" if more > 0 else "")
+        )
+    if data["measurements"]:
+        lines.append(
+            "  photo measurements (measurements/, check image <name>.png; newest first): "
+            + "; ".join(
+                f"{m['name']}: {m['values']} ({m['photo']}, {m['created']})"
+                for m in data["measurements"]
+            )
+        )
+    if data["mentioned_projects"]:
+        lines.append(
+            "  other projects mentioned: "
+            + ", ".join(data["mentioned_projects"])
+            + " (`cad status <slug>` gives their files and review sheet)"
+        )
 
     b = data["build"]
     if b is None:
@@ -246,8 +340,38 @@ def text(data: dict[str, Any]) -> str:
         lines.append(f"  {q['file']} ({q['source']}) — {q['summary']}")
         lines += [f"    {ln}" if ln else "" for ln in q["body"].strip().splitlines()]
 
+    lines += _questions_text(data["questions"])
+    if data.get("headless_run"):
+        lines.append(
+            f"session: headless web UI run {data['headless_run']}: nobody can answer in the chat. "
+            "Ask the owner only with `cad questions add`, then stop (docs/questions.md)."
+        )
+
     if data["last_iteration"]:
         lines += ["last changelog entry:"] + [
             f"  {ln}" if ln else "" for ln in data["last_iteration"].splitlines()
         ]
     return "\n".join(lines)
+
+
+def _questions_text(sets: list[dict[str, Any]]) -> list[str]:
+    """Open sets (waiting for the owner) and answered ones with every answer in full."""
+    from cadlib.questions import QuestionFile, QuestionSet, set_text
+
+    lines = []
+    for item in sets:
+        data = QuestionSet.model_validate({k: v for k, v in item.items() if k != "file"})
+        qf = QuestionFile(Path(item["file"]), data)
+        if data.status == "open":
+            lines.append(
+                "questions waiting for the owner (do not ask them again; continue only with what "
+                "does not depend on them):"
+            )
+            lines += [f"  {ln}" for ln in set_text(qf, with_answers=False)]
+        else:
+            lines.append(
+                "questions ANSWERED by the owner (use the answers; then `cad questions done "
+                "<slug> <file> --result ...`):"
+            )
+            lines += [f"  {ln}" for ln in set_text(qf, with_answers=True)]
+    return lines

@@ -17,8 +17,10 @@ def build_state(report: dict[str, Any] | None) -> str:
 
 
 def project_summary(project: Project) -> dict[str, Any]:
-    """Name, status, material, pending requests and the last build's result of a project."""
+    """Name, status, material, pending requests, Claude's open questions and the last
+    build's result of a project."""
     from cadlib import build
+    from cadlib.questions import list_sets
     from cadlib.requests import list_requests
 
     entry: dict[str, Any] = {"slug": project.slug, "dir": str(project.dir)}
@@ -31,6 +33,15 @@ def project_summary(project: Project) -> dict[str, Any]:
         entry["pending_requests"] = len(list_requests(project, "pending"))
     except ProjectError as exc:
         entry["pending_requests"] = None
+        entry.setdefault("error", str(exc))
+    try:
+        sets = list_sets(project)
+        entry["open_questions"] = sum(
+            len(q.data.questions) for q in sets if q.data.status == "open"
+        )
+        entry["answered_questions"] = sum(1 for q in sets if q.data.status == "answered")
+    except ProjectError as exc:
+        entry["open_questions"] = entry["answered_questions"] = None
         entry.setdefault("error", str(exc))
     data = build.read_report(project)
     entry["build"] = build_state(data)

@@ -426,7 +426,8 @@ def write_report(project: Project, report: dict[str, Any]) -> None:
         report["outputs"] = sorted(
             str(p.relative_to(project.dir))
             for p in project.output_dir.rglob("*")
-            if p.is_file() and p.relative_to(project.output_dir).parts[0] != "runs"
+            # run logs and Claude's scratch files are no build outputs (build.KEEP_IN_OUTPUT)
+            if p.is_file() and p.relative_to(project.output_dir).parts[0] not in ("runs", "scratch")
         )
         if "output/report.json" not in report["outputs"]:
             report["outputs"].append("output/report.json")

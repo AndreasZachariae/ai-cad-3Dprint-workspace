@@ -133,6 +133,29 @@ def test_status_has_requests_unmet_requirements_and_build_state(project, capsys)
     assert data["pending_requests"][0]["body"] == "Add a slot for a 4 mm cable too."
 
 
+def test_status_lists_scratch_files_and_projects_the_owner_mentions(project, capsys):
+    """No `ls` needed (D-062): what earlier runs left in output/scratch/, and the other
+    projects the owner's words name ("like the torch holder")."""
+    new_project("torch-holder-a", purpose="Torch holder")
+    new_project("torch-holder-b", purpose="Torch holder, other mount")
+    new_project("lamp", purpose="A lamp")  # too short a name to match by words
+    requests.create_request(
+        project, "Clamp", "Clip it in like the other project, the torch holder. Lamp-like."
+    )
+    scratch = project.output_dir / "scratch"
+    (scratch / "photos").mkdir(parents=True)
+    (scratch / "photos" / "a-grid.png").write_bytes(b"png")
+    (scratch / "fit.py").write_text("print(1)\n")
+    assert main(["status", "cable-clip"]) == 0
+    out = capsys.readouterr().out
+    assert "output/scratch/ (earlier runs, kept by builds; newest first): " in out
+    assert "fit.py" in out and "photos/ (1 file)" in out
+    assert "other projects mentioned: torch-holder-a, torch-holder-b (`cad status" in out
+    assert "lamp" not in out.split("other projects mentioned:")[1].splitlines()[0]
+    assert overview._slug_phrase("torch-holder-a") == "torch holder"
+    assert overview._slug_phrase("m3-insert-2") == "m3 insert"
+
+
 def test_git_state_of_a_folder_outside_git(project):
     assert overview.git_tracked(project) is None  # tmp_path is no repository
 

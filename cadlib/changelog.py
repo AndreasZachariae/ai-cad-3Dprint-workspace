@@ -148,6 +148,7 @@ def add_entry(
     `format_code`: run `ruff format` on model.py once the report is known to be current,
     keeping the report valid without a rebuild (`cadlib.fmt`, D-060).
     """
+    from cadlib.questions import list_sets
     from cadlib.requests import list_requests
 
     summary = " ".join(summary.split()).rstrip(".")
@@ -165,6 +166,7 @@ def add_entry(
         formatted = format_model(project)
     n = next_iteration(project)
     handled = [r for r in list_requests(project) if r.meta.iteration == n]
+    answered = [q for q in list_sets(project) if q.data.iteration == n]
     today = today or dt.date.today()
 
     heading = f"## iter {n} — {today.isoformat()} — {'WIP: ' if wip else ''}{summary}"
@@ -178,6 +180,8 @@ def add_entry(
         lines.append(
             "Requests: " + ", ".join(f"`requests/{r.name}` ({r.meta.status})" for r in handled)
         )
+    if answered:
+        lines.append("Answers used: " + ", ".join(f"`questions/{q.name}`" for q in answered))
     if notes:
         lines.append("")
         lines += [f"- {note.strip()}" for note in notes if note.strip()]

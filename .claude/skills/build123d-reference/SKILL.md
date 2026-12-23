@@ -54,6 +54,26 @@ installed version. This repo vendors docs for **exactly the installed versions**
    pages for the installed version (the `v<version>` tag on GitHub, or the matching
    docs version), and say which version a web answer applies to.
 
+## Raw OCP and trimesh in this venv (verified, D-061)
+
+Prefer build123d and the `cadlib` helpers; most runs that went down to raw OCP lost turns
+on names that changed. If you must:
+
+- OCP **8.0** (OCCT 8): the `TopoDS` casts have **no** `_s`: `TopoDS.Shell(s)`,
+  `TopoDS.Solid(s)`, `TopoDS.Face(s)`, `TopoDS.Edge(s)`. Other static methods keep it:
+  `TopExp.MapShapesAndAncestors_s`, `BRepGProp.VolumeProperties_s`, `BRepBndLib.Add_s`.
+- The `TopTools_*` collection classes are gone; they are in `OCP.collections`, e.g.
+  `IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()` (edge → faces map).
+- Open edges of a solid: `cadlib.printability.open_edges(solid)` (the "Geometry valid" check
+  already prints where they are). Mesh → exact solid: `cadlib.refs.mesh_solid(mesh)` /
+  `cadlib.project.load_ref_solid("<file>")`.
+- `python -c "import OCP.X as m; print([n for n in dir(m.Y) if not n.startswith('_')])"`
+  lists what exists before you guess.
+- trimesh 4.x with shapely, networkx, rtree and manifold3d installed: `mesh.section()`,
+  `path.to_2D()` (not `to_planar`), `.polygons_full`, `.split()`,
+  `trimesh.intersections.slice_mesh_plane(mesh, normal, origin)` (normal first).
+  For reference files use `cad ref` first; it covers most of what a script would do.
+
 ## Rules
 
 - Never upgrade or reinstall a package to get an API you read about online. Use

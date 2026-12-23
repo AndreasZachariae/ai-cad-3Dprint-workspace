@@ -242,3 +242,39 @@ def test_installed_extension_ignores_versions_the_server_cannot_run(
     monkeypatch.setattr(toolchain, "VSCODE_EXTENSIONS_DIR", server / "extensions")
     assert toolchain.vscode_server_version() == (1, 98, 2)
     assert toolchain.installed_vscode_extension("ms-python.vscode-pylance") == "2025.4.1"
+
+
+def test_check_image_says_whether_a_rebuild_is_needed(tmp_path: Path) -> None:
+    """The image records the .devcontainer files it was built from (D-063)."""
+    root, record, deps = tmp_path / "repo", tmp_path / "etc", tmp_path / "deps"
+    (root / ".devcontainer").mkdir(parents=True)
+    for name in ("Dockerfile", "devcontainer.json"):
+        (root / ".devcontainer" / name).write_text(f"{name} v1\n")
+    (root / "uv.lock").write_text("lock v2\n")
+
+    (missing,) = toolchain.check_image(record, deps, root)
+    assert missing.status == "skip" and "record missing" in missing.message
+
+    record.mkdir()
+    deps.mkdir()
+    for name in ("Dockerfile", "devcontainer.json"):
+        (record / name).write_text(f"{name} v1\n")
+    (deps / "uv.lock").write_text("lock v1\n")
+    same, lock = toolchain.check_image(record, deps, root)
+    assert same.status == "ok" and "no rebuild needed" in same.message
+    assert lock.status == "ok" and "older uv.lock" in lock.message
+
+    (root / ".devcontainer" / "devcontainer.json").write_text("devcontainer.json v2\n")
+    changed, _ = toolchain.check_image(record, deps, root)
+    assert changed.status == "FAIL" and changed.message.startswith(
+        ".devcontainer/devcontainer.json changed after this container was built"
+    )
+    assert "rebuild" in changed.fix.lower()
+
+
+def test_venv_sync_and_analysis_checks_pass_in_this_venv() -> None:
+    """The real venv matches uv.lock and the photo/mesh analysis stack imports and works."""
+    (sync,) = toolchain.check_venv_sync()
+    assert sync.status in ("ok", "skip"), sync.line()
+    (analysis,) = toolchain.check_analysis()
+    assert analysis.status == "ok", analysis.line()

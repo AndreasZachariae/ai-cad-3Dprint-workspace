@@ -105,6 +105,44 @@ def printer_for_size(material: str, requested: str):
 # --- geometry validity ----------------------------------------------------------------
 
 
+MAX_OPEN_EDGES_SHOWN = 4
+
+
+def open_edges(solid) -> list:
+    """Edges of a solid that bound only one face (where the surface is open)."""
+    from build123d import Compound
+    from OCP.ShapeAnalysis import ShapeAnalysis_Shell
+
+    analysis = ShapeAnalysis_Shell()
+    analysis.LoadShells(solid.wrapped)
+    analysis.CheckOrientedShells(solid.wrapped, True, True)
+    if not analysis.HasFreeEdges():
+        return []
+    return list(Compound(analysis.FreeEdges()).edges())
+
+
+def open_edges_text(solids) -> str:
+    """': open edges at (x, y, z) length L, ...' so the defect can be found without a script."""
+    try:
+        edges = [e for s in solids for e in open_edges(s)]
+    except Exception:  # noqa: BLE001 - a diagnosis must never fail the check
+        return ""
+    if not edges:
+        return ": no free edge found, so an edge is shared by more than two faces"
+    edges.sort(key=lambda e: -e.length)
+    shown = ", ".join(
+        f"({c.X:.2f}, {c.Y:.2f}, {c.Z:.2f}) length {e.length:.2f}"
+        for e in edges[:MAX_OPEN_EDGES_SHOWN]
+        for c in [e.center()]
+    )
+    more = (
+        f" and {len(edges) - MAX_OPEN_EDGES_SHOWN} more"
+        if len(edges) > MAX_OPEN_EDGES_SHOWN
+        else ""
+    )
+    return f": {len(edges)} open edge(s), centers at {shown}{more}"
+
+
 def validity(name: str, shape, allow_multiple: bool) -> tuple[CheckResult, dict[str, Any]]:
     solids = shape.solids()
     problems = []
@@ -117,9 +155,12 @@ def validity(name: str, shape, allow_multiple: bool) -> tuple[CheckResult, dict[
             f"{len(solids)} separate solids (fuse them, or list the part in "
             "print.allow_multiple_solids)"
         )
-    open_solids = sum(1 for s in solids if not s.is_manifold)
+    open_solids = [s for s in solids if not s.is_manifold]
     if open_solids:
-        problems.append(f"{open_solids} solid(s) not closed (edges without two faces)")
+        problems.append(
+            f"{len(open_solids)} solid(s) not closed (edges without two faces)"
+            + open_edges_text(open_solids)
+        )
     bad_volume = sum(1 for s in solids if not s.volume > 1e-9)
     if bad_volume:
         problems.append(f"{bad_volume} solid(s) with zero or negative volume")

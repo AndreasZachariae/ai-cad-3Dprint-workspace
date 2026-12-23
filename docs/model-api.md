@@ -160,7 +160,31 @@ force_factor=1.0, force_note="", title="", assumptions=())`:
 
 - `cadlib.project.load_ref("<file>")`: a file from `input/refs` (STEP/BREP exact, STL as a
   mesh for display and `ref_clearance` only).
+- `cadlib.project.load_ref_solid("<file>", unify=True)`: an STL/OBJ/3MF from `input/refs` as
+  an exact solid (planar faces, coplanar ones merged) for booleans: cut, extend or remix an
+  existing printed part. Needs a watertight mesh; several bodies give a Compound. 25k
+  triangles take a few seconds: call it once per build.
 - `cadlib.checks.find_holes(shape)`: holes grouped by axis (dicts), e.g. for `Diameter(at=)`.
+
+Scratch scripts (`projects/<slug>/output/scratch/`, kept by `cad build`; run them from the
+repository root): `from cadlib.scratch import open_model`, then
+`m = open_model("<slug>", <param>=<value>)` gives `m.parts`, `m.params`, `m.measures()`,
+`m.module` (no `import model`), and makes the project active so `load_ref()` works.
+`cadlib.project.use_project("<slug>")` only activates it. Reference meshes: `cad ref <slug>
+<file> --plot` (size, bodies, sections with hole sizes, images) before writing a script;
+`cadlib.refs.load_mesh(path)` gives a `trimesh.Trimesh` (shapely, networkx, rtree and
+manifold3d are installed: sections, `.split()`, proximity and mesh booleans work).
+
+Installed for scratch analysis, no install needed (D-062): `cv2` (OpenCV: homography,
+`warpPerspective`, contours, Canny, Hough circles, `cornerSubPix`, ArUco and chessboard
+markers), `skimage` (edges, `measure.regionprops`, sub-pixel fits, RANSAC circles/ellipses),
+`scipy`, `sympy` (equations, geometry), `sklearn`, `numpy`, `matplotlib`, `PIL` (with
+`pillow_heif`: HEIC photos), `pypdfium2` (a datasheet PDF page as an image, its text),
+`shapely`, `trimesh`, `ezdxf`, `requests` and `httpx` (download a file the web search
+found). `cadlib.photo` has the pieces of `cad photo`: `load_upright`, `focal_length`,
+`find_rects`, `snap_corners`, `fit_plane`, `rectify`, `measure`, `check_sheet` (the check
+image: photo with the points used, the measured view, close-ups), `save_measurement` and
+`list_measurements` (`measurements/<name>.yaml` + `.png`, D-063).
 
 ## project.yaml requirements (schema: `cadlib/schema.py`)
 

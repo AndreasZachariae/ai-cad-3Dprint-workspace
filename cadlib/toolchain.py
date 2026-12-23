@@ -582,6 +582,116 @@ def check_container() -> list[Check]:
     return [_fail("not inside the devcontainer", "Reopen in Container")]
 
 
+IMAGE_CONFIG_DIR = Path("/etc/cad-container")  # the Dockerfile copies its config here (D-063)
+IMAGE_DEPS_DIR = Path("/tmp/cad-deps")  # pyproject.toml + uv.lock the image venv came from
+REBUILD = "Dev Containers: Rebuild Container (or .devcontainer/container.sh rebuild on the host)"
+
+
+def check_image(
+    config_dir: Path = IMAGE_CONFIG_DIR, deps_dir: Path = IMAGE_DEPS_DIR, root: Path = ROOT
+) -> list[Check]:
+    """Was this container built from the current .devcontainer/ files? Answers whether a
+    "rebuild" prompt is real (D-063)."""
+    checks: list[Check] = []
+    if not config_dir.is_dir():
+        checks.append(
+            _skip(
+                "container config record missing (image older than D-063; the next rebuild adds it)"
+            )
+        )
+    else:
+        changed = [
+            name
+            for name in ("Dockerfile", "devcontainer.json")
+            if not (config_dir / name).is_file()
+            or (config_dir / name).read_bytes() != (root / ".devcontainer" / name).read_bytes()
+        ]
+        if changed:
+            checks.append(
+                _fail(
+                    f".devcontainer/{', '.join(changed)} changed after this container was built",
+                    REBUILD,
+                )
+            )
+        else:
+            checks.append(
+                _ok(
+                    "container built from the current .devcontainer/Dockerfile and "
+                    "devcontainer.json: no rebuild needed"
+                )
+            )
+    image_lock = deps_dir / "uv.lock"
+    if image_lock.is_file() and (root / "uv.lock").is_file():
+        if image_lock.read_bytes() == (root / "uv.lock").read_bytes():
+            checks.append(_ok("image venv built from the current uv.lock"))
+        else:
+            checks.append(
+                _ok(
+                    "image venv built from an older uv.lock; post-create's `uv sync` added the rest"
+                )
+            )
+    return checks
+
+
+def check_venv_sync(root: Path = ROOT, timeout: float = 60) -> list[Check]:
+    """Every package of uv.lock installed at its locked version, nothing missing (D-063)."""
+    uv = shutil.which("uv")
+    if uv is None:
+        return [_skip("uv not found: venv not compared with uv.lock")]
+    env = dict(os.environ)
+    env.setdefault("UV_PROJECT_ENVIRONMENT", str(Path(sys.prefix)))
+    try:
+        proc = subprocess.run(
+            [uv, "sync", "--frozen", "--check"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            cwd=root,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return [_fail("`uv sync --frozen --check` timed out", "uv sync --frozen")]
+    output = (proc.stdout + proc.stderr).strip()
+    counted = re.search(r"Checked (\d+) packages", output)
+    if proc.returncode == 0:
+        n = f" (all {counted.group(1)} packages)" if counted else ""
+        return [_ok(f"venv matches uv.lock{n}")]
+    changes = [ln.strip() for ln in output.splitlines() if ln.strip()[:2] in ("+ ", "- ", "~ ")]
+    shown = ", ".join(changes[:6]) + (f", … {len(changes) - 6} more" if len(changes) > 6 else "")
+    return [_fail(f"venv differs from uv.lock: {shown or output[-200:]}", "uv sync --frozen")]
+
+
+# Imported and exercised in a fresh interpreter: the packages Claude's own analysis relies on
+# (photos, reference meshes, datasheets, numerics; D-061, D-062).
+ANALYSIS_PROBE = """
+import numpy as np, cv2, skimage, scipy, sympy, sklearn, shapely, networkx, rtree, manifold3d
+import trimesh, pypdfium2, pillow_heif
+from PIL import Image
+pillow_heif.register_heif_opener()
+square = np.zeros((60, 60), np.uint8); square[20:40, 20:40] = 255
+assert len(cv2.findContours(square, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]) == 1
+assert len(trimesh.creation.box((10, 10, 10)).section([0, 0, 1], [0, 0, 0]).discrete) == 1
+print(f"cv2 {cv2.__version__}, skimage {skimage.__version__}, trimesh {trimesh.__version__}")
+"""
+
+
+def check_analysis(timeout: float = 120) -> list[Check]:
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", ANALYSIS_PROBE],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            cwd=ROOT,
+        )
+    except subprocess.TimeoutExpired:
+        return [_fail("analysis packages: import timed out", "uv sync --frozen")]
+    if proc.returncode != 0:
+        last = (proc.stderr.strip().splitlines() or ["?"])[-1]
+        return [_fail(f"analysis packages do not work ({last[:140]})", "uv sync --frozen")]
+    return [_ok(f"photo and mesh analysis packages work ({proc.stdout.strip()})")]
+
+
 def check_versions(lock: dict) -> list[Check]:
     checks: list[Check] = []
     pins = pyproject_pins()
@@ -829,9 +939,12 @@ def doctor(quiet: bool = False, out: Callable[[str], None] = print, vscode: bool
         except (ValueError, KeyError) as exc:
             checks.append(_fail(f"toolchain.lock.json unreadable ({exc})", "git checkout it"))
         else:
-            with ThreadPoolExecutor(max_workers=2) as pool:
+            with ThreadPoolExecutor(max_workers=3) as pool:
                 slow_mcp = pool.submit(check_mcp, lock)
                 slow_render = pool.submit(check_render)
+                slow_analysis = pool.submit(check_analysis)
+                checks += check_image()
+                checks += check_venv_sync()
                 checks += check_versions(lock)
                 if vscode:
                     checks += check_extensions(lock)
@@ -840,6 +953,7 @@ def doctor(quiet: bool = False, out: Callable[[str], None] = print, vscode: bool
                 checks += check_docs(lock)
                 checks += slow_mcp.result()
                 checks += slow_render.result()
+                checks += slow_analysis.result()
 
     failures = [c for c in checks if c.status == "FAIL"]
     for check in checks:

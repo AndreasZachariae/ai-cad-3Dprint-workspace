@@ -462,18 +462,45 @@ def active_project(path: Path) -> Iterator[None]:
         _ACTIVE.reset(token)
 
 
+def project_dir_of(path: Path) -> Path | None:
+    """The project folder (the nearest one with a project.yaml) that contains `path`."""
+    for folder in [path, *path.parents]:
+        if (folder / "project.yaml").is_file():
+            return folder
+    return None
+
+
 def _caller_project_dir() -> Path | None:
+    """The project of the calling script: model.py, or any script inside a project folder
+    (e.g. a scratch script in output/scratch/), so `load_ref()` works there without setup."""
     for frame_info in inspect.stack()[2:]:
         filename = frame_info.frame.f_globals.get("__file__")
-        if filename and Path(filename).name == "model.py":
-            return Path(filename).resolve().parent
+        if not filename:
+            continue
+        path = Path(filename).resolve()
+        if path.name == "model.py":
+            return path.parent
+        found = project_dir_of(path.parent)
+        if found is not None:
+            return found
     return None
+
+
+def use_project(arg: str | Path) -> Project:
+    """Make a project the active one for the rest of a script (scratch scripts and
+    `python -c`): `load_ref()`, `load_ref_solid()` and `ref_path()` resolve against it."""
+    project = resolve(arg)
+    _ACTIVE.set(project.dir.resolve())
+    return project
 
 
 def ref_path(name: str, project_dir: Path | None = None) -> Path:
     base = project_dir or _ACTIVE.get() or _caller_project_dir()
     if base is None:
-        raise ProjectError("load_ref(): no active project; pass project_dir=")
+        raise ProjectError(
+            "load_ref(): no active project. In a script outside the project folder call "
+            "cadlib.project.use_project('<slug>') first, or pass project_dir="
+        )
     refs = (Path(base) / "input" / "refs").resolve()
     path = (refs / name).resolve()
     if refs not in path.parents:
@@ -506,3 +533,20 @@ def load_ref(name: str, project_dir: Path | None = None):
     if suffix == ".f3d":
         raise ProjectError(f"{name}: export as STEP from Fusion to use it as geometry")
     raise ProjectError(f"{name}: unsupported reference format {suffix}")
+
+
+def load_ref_solid(name: str, project_dir: Path | None = None, unify: bool = True):
+    """A reference mesh (STL/OBJ/3MF) as an exact build123d solid, usable in booleans.
+
+    Each triangle becomes a planar face (coplanar ones merged with `unify`), so cut, extend
+    or remix an existing printed part: `load_ref_solid("frame.stl") - Box(...)`. One body
+    gives a Solid, several a Compound. The mesh must be watertight. STEP/BREP files are
+    returned as they are (`load_ref`). Large meshes are slow: 25k triangles take a few
+    seconds, so call it once per build.
+    """
+    path = ref_path(name, project_dir)
+    if path.suffix.lower() in GEOMETRY_REF_SUFFIXES:
+        return load_ref(name, project_dir)
+    from cadlib.refs import load_mesh, mesh_solid
+
+    return mesh_solid(load_mesh(path), unify=unify)

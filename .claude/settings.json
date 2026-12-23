@@ -12,6 +12,8 @@
       "Bash(git add:*)",
       "Bash(git commit:*)",
       "mcp__build123d-mcp",
+      "WebSearch",
+      "WebFetch",
       "Read(/**)",
       "Edit(/**)"
     ],

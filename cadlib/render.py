@@ -244,7 +244,12 @@ def _trim(image, pad: int = 12):
 
 
 def review_sheet(
-    name: str, size_mm, orientation: str, renders: dict[str, Path], path: Path
+    name: str,
+    size_mm,
+    orientation: str,
+    renders: dict[str, Path],
+    path: Path,
+    title: str | None = None,
 ) -> Path | None:
     """All views of a part in one PNG, for reviewing a build with one image read.
 
@@ -283,7 +288,8 @@ def review_sheet(
     draw = ImageDraw.Draw(sheet)
     big, small = ImageFont.load_default(size=22), ImageFont.load_default(size=18)
     size = " x ".join(f"{v:.1f}" for v in size_mm)  # the default font has no "×"
-    draw.text((10, 6), f"{name}: {size} mm (design) - all views", fill="black", font=big)
+    title = title or f"{name}: {size} mm (design) - all views"
+    draw.text((10, 6), title, fill="black", font=big)
     for i, (label, image) in enumerate(tiles):
         x, y = (i % cols) * tw, head + (i // cols) * th
         body = _trim(image.crop((0, SHEET_TITLE_PX, image.width, image.height)))

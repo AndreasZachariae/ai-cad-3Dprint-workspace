@@ -6,7 +6,8 @@ Every project command prints a short summary, or JSON with `--json`.
 
 Exit codes: 0 ok · 1 checks failed (error severity) · 2 build failed or bad usage.
 `cad request` and `cad changelog` support the Claude workflow (M4, spec §10); `cad status`
-gives Claude a project's state in one call (D-060).
+gives Claude a project's state in one call (D-060). `cad questions` holds Claude's questions
+to the owner, `cad ref` and `cad photo` measure reference files and photos (D-061).
 `cad preview` shows a project in OCP CAD Viewer (M5, spec §12). `cad serve` starts the
 web UI (M6/M7, spec §13; `webapp/`). `cad toolchain upgrade` changes the locked toolchain with
 a full regression and rolls back on failure (M8, spec §7.3).
@@ -305,6 +306,140 @@ def cmd_request(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_questions(args: argparse.Namespace) -> int:
+    import os
+    from pathlib import Path
+
+    from cadlib import questions
+
+    project = _project(args.project)
+    if args.action == "add":
+        qf = questions.add(project, Path(args.draft), run=os.environ.get("CAD_RUN_ID") or None)
+        if args.json:
+            _print_json(qf.to_dict())
+            return EXIT_OK
+        print(f"Created {qf.path} ({len(qf.data.questions)} question(s)):")
+        for line in questions.set_text(qf, with_answers=False)[1:]:
+            print(line)
+        if os.environ.get("CAD_RUN_ID"):
+            print(
+                "Headless web UI run: the owner answers in the web UI's question form, which "
+                "starts the next run. Stop here: no build, no changelog; leave the requests "
+                "pending; say in the reply what you found and that you wait for the answers."
+            )
+        else:
+            print(
+                "The owner can answer in the web UI (question form) or in the chat; record "
+                "chat answers with `cad questions answer`."
+            )
+        return EXIT_OK
+    if args.action == "answer":
+        answers, comments = {}, {}
+        for item in args.set or []:
+            key, sep, value = item.partition("=")
+            if not sep:
+                print(f"error: --set {item!r}: use ID=VALUE", file=sys.stderr)
+                return EXIT_FAILED
+            answers[key.strip()] = value
+        for item in args.comment or []:
+            key, sep, value = item.partition("=")
+            if not sep:
+                print(f"error: --comment {item!r}: use ID=TEXT", file=sys.stderr)
+                return EXIT_FAILED
+            comments[key.strip()] = value
+        qf = questions.answer(project, args.file, answers, comments, args.note or "")
+        if args.json:
+            _print_json(qf.to_dict())
+        else:
+            print(f"Answered: {qf.path} (logged in requirements.md)")
+            for line in questions.set_text(qf, with_answers=True)[1:]:
+                print(line)
+        return EXIT_OK
+    if args.action == "done":
+        qf = questions.mark_done(project, args.file, args.result, args.iteration)
+        if args.json:
+            _print_json(qf.to_dict())
+        else:
+            print(f"Marked done (iter {qf.data.iteration}): {qf.path}")
+        return EXIT_OK
+    # list
+    found = questions.list_sets(project)
+    if not args.all:
+        found = [q for q in found if q.data.status != "done"]
+    if args.json:
+        _print_json([q.to_dict() for q in found])
+        return EXIT_OK
+    if not found:
+        print("no open or answered question sets" if not args.all else "no question sets")
+        return EXIT_OK
+    for qf in found:
+        print("\n".join(questions.set_text(qf, with_answers=qf.data.status != "open")))
+    return EXIT_OK
+
+
+def cmd_ref(args: argparse.Namespace) -> int:
+    from cadlib import refs
+
+    project = _project(args.project)
+    names = args.files or [p.name for p in project.refs()]
+    if not names:
+        print(f"no reference files in {project.refs_dir}")
+        return EXIT_OK
+    at = [float(v) for v in args.at.split(",")] if args.at else None
+    sections = bool(args.files) and args.sections != 0
+    results = []
+    for name in names:
+        path = refs.resolve_ref(project, name)
+        data = refs.analyse(path, args.axis, args.sections, at, sections=sections)
+        if args.plot:
+            out = refs.scratch_dir(project) / "refs"
+            levels = [s["level"] for s in data["sections"]] or None
+            data["images"] = [
+                str(
+                    refs.sections_png(
+                        path, args.axis, levels or [], out / f"{path.stem}-sections-{args.axis}.png"
+                    )
+                ),
+                str(refs.views_png(path, out / f"{path.stem}-views.png")),
+            ]
+        results.append(data)
+    if args.json:
+        _print_json([refs.to_json(d) for d in results])
+        return EXIT_OK
+    for data in results:
+        print(refs.text(data))
+        for image in data.get("images", []):
+            print(f"  look: {image}")
+    if not args.files:
+        print("Sections and plots: `cad ref <slug> <file> [--axis z] [--at 5,12.5] --plot`.")
+    return EXIT_OK
+
+
+def cmd_photo(args: argparse.Namespace) -> int:
+    from cadlib import photo
+
+    project = _project(args.project)
+    data = photo.run(
+        project,
+        args.image,
+        crop=args.crop,
+        grid=args.grid,
+        segs=args.seg,
+        ref=args.ref,
+        plane=args.plane,
+        rectify_view=args.rectify,
+        snap=args.snap,
+        find_rect=args.find_rect,
+        margin=args.margin,
+        save=args.save,
+    )
+    if args.json:
+        _print_json(data)
+    else:
+        print(photo.text(data, project))
+    return EXIT_OK
+
+
 def cmd_changelog(args: argparse.Namespace) -> int:
     from cadlib import changelog
 
@@ -501,6 +636,113 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r_done.add_argument("--json", action="store_true")
 
+    qs = sub.add_parser(
+        "questions", help="Claude's questions to the owner in projects/<slug>/questions/"
+    )
+    qs_sub = qs.add_subparsers(dest="action", required=True)
+    q_add = qs_sub.add_parser(
+        "add", help="validate a draft (docs/questions.md) and write it as an open question set"
+    )
+    q_add.add_argument("project", help="slug, project folder, or a file inside it")
+    q_add.add_argument("draft", help="the draft YAML, e.g. projects/<slug>/output/scratch/q.yaml")
+    q_add.add_argument("--json", action="store_true")
+    q_list = qs_sub.add_parser("list", help="open and answered question sets with the answers")
+    q_list.add_argument("project", help="slug, project folder, or a file inside it")
+    q_list.add_argument("--all", action="store_true", help="include done sets")
+    q_list.add_argument("--json", action="store_true")
+    q_ans = qs_sub.add_parser("answer", help="record the owner's answers (given in the chat)")
+    q_ans.add_argument("project", help="slug, project folder, or a file inside it")
+    q_ans.add_argument("file", help="question set file name (or a unique prefix)")
+    q_ans.add_argument(
+        "--set",
+        action="append",
+        metavar="ID=VALUE",
+        help="an answer: a number, an option label (several: A|B) or text (repeatable)",
+    )
+    q_ans.add_argument(
+        "--comment", action="append", metavar="ID=TEXT", help="a remark per question"
+    )
+    q_ans.add_argument("--note", help="the owner's general remark")
+    q_ans.add_argument("--json", action="store_true")
+    q_done = qs_sub.add_parser("done", help="mark a set done once its answers are used")
+    q_done.add_argument("project", help="slug, project folder, or a file inside it")
+    q_done.add_argument("file", help="question set file name (or a unique prefix)")
+    q_done.add_argument("--result", required=True, help="how the answers were used")
+    q_done.add_argument(
+        "--iteration", type=int, help="handling iteration (default: the next changelog iter)"
+    )
+    q_done.add_argument("--json", action="store_true")
+
+    ref = sub.add_parser(
+        "ref", help="measure reference files (input/refs): size, bodies, sections, plots"
+    )
+    ref.add_argument("project", help="slug, project folder, or a file inside it")
+    ref.add_argument("files", nargs="*", help="reference file names (default: all, no sections)")
+    ref.add_argument("--axis", choices=["x", "y", "z"], default="z", help="section axis")
+    ref.add_argument("--sections", type=int, default=6, help="evenly spaced sections (0: none)")
+    ref.add_argument("--at", help="section levels in mm along the axis, comma-separated")
+    ref.add_argument(
+        "--plot",
+        action="store_true",
+        help="write sections and four views as images to output/scratch/refs/",
+    )
+    ref.add_argument("--json", action="store_true")
+
+    ph = sub.add_parser(
+        "photo",
+        help="photo with a grid; perspective removed on a plane; crops; lengths in mm",
+        description=(
+            "Perspective first, then zoom: --find-rect proposes rectangles, --plane takes four "
+            "corners of one (--snap refines them), --rectify shows the plane straight on with "
+            "a mm grid; then --crop to zoom and --seg to measure in those mm coordinates."
+        ),
+    )
+    ph.add_argument("project", help="slug, project folder, or a file inside it")
+    ph.add_argument("image", help="image in input/images (name or unique prefix)")
+    ph.add_argument(
+        "--crop",
+        metavar="X0,Y0,X1,Y1",
+        help="zoom into this box (photo pixels; with --rectify: plane mm)",
+    )
+    ph.add_argument("--grid", type=float, help="grid spacing in view units (0: none)")
+    ph.add_argument(
+        "--seg",
+        action="append",
+        metavar="NAME=X1,Y1,X2,Y2",
+        help="a length to measure (repeatable)",
+    )
+    ph.add_argument(
+        "--ref", metavar="X1,Y1,X2,Y2=MM", help="a known length in the same plane: scales --seg"
+    )
+    ph.add_argument(
+        "--plane",
+        metavar="X1,Y1,...,X4,Y4[=W[xH]]",
+        help="corners of a rectangle in order around it (perspective removed); "
+        "W: first side in mm (H from the side ratio if left out)",
+    )
+    ph.add_argument(
+        "--rectify",
+        action="store_true",
+        help="show the plane straight on with a mm grid; --crop/--seg/--ref then in plane mm",
+    )
+    ph.add_argument(
+        "--snap", type=float, metavar="PX", help="move each --plane corner onto the image corner"
+    )
+    ph.add_argument(
+        "--find-rect",
+        action="store_true",
+        help="find rectangles (sheet, card, box face): corners, side ratio, --plane value",
+    )
+    ph.add_argument(
+        "--margin", type=float, metavar="MM", help="plane area around the rectangle (--rectify)"
+    )
+    ph.add_argument(
+        "--save",
+        metavar="NAME",
+        help="keep the measured lengths and their check image in measurements/ (web UI)",
+    )
+    ph.add_argument("--json", action="store_true")
+
     cl = sub.add_parser(
         "changelog", help="write the iteration's changelog entry and print the commit message"
     )
@@ -563,6 +805,9 @@ COMMANDS = {
     "serve": cmd_serve,
     "list": cmd_list,
     "request": cmd_request,
+    "questions": cmd_questions,
+    "ref": cmd_ref,
+    "photo": cmd_photo,
     "changelog": cmd_changelog,
 }
 

@@ -32,6 +32,25 @@ dependencies = [
     "watchfiles>=1.0,<2",
     "python-multipart>=0.0.20",
     "pillow>=11",
+    # Reference meshes (`cad ref`, `cadlib.refs`, scratch analysis; decisions D-061): trimesh
+    # with the optional packages its sections, path loops, proximity queries and mesh
+    # booleans import lazily. Without them those calls fail at run time.
+    "trimesh>=4.5,<6",
+    "shapely>=2.0,<3",
+    "networkx>=3.2,<4",
+    "rtree>=1.3,<2",
+    "manifold3d>=3.0,<4",
+    # Photos, datasheets and numerics for Claude's own analysis (`cad photo`, scratch
+    # scripts; decisions D-062): OpenCV (homography, rectification, contours, corners,
+    # markers), scikit-image, HEIC photos, PDF pages as images. scipy, sympy and
+    # scikit-learn came in indirectly; named here so an upgrade cannot drop them.
+    "opencv-python-headless>=4.10,<5",
+    "scikit-image>=0.24,<1",
+    "pillow-heif>=0.20,<2",
+    "pypdfium2>=4.30,<6",
+    "scipy>=1.13,<2",
+    "sympy>=1.13,<2",
+    "scikit-learn>=1.5,<2",
 ]
 
 [project.scripts]

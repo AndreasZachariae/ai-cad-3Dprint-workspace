@@ -26,14 +26,15 @@ from cadlib.worker import RESULT_MARKER, STAGE_MARKER
 
 DEFAULT_TIMEOUT_S = 120.0
 # Kept by a full build: the web backend's Claude run logs, written while Claude rebuilds
-# the project (decisions D-038). Not a build output, so not listed in report.json.
-KEEP_IN_OUTPUT = ("runs",)
+# the project (decisions D-038), and Claude's scratch scripts and images, which a later
+# round still needs (D-061). Not build outputs, so not listed in report.json.
+KEEP_IN_OUTPUT = ("runs", "scratch")
 
 ProgressCallback = Callable[[str, float], None]
 
 
 def clean_output(project: Project) -> None:
-    """Empty projects/<slug>/output/ (regenerable) before a full build, except `runs/`."""
+    """Empty projects/<slug>/output/ (regenerable) before a full build, except KEEP_IN_OUTPUT."""
     out = project.output_dir
     if out.name != "output" or out.parent.resolve() != project.dir.resolve():
         raise RuntimeError(f"refusing to clean {out}")

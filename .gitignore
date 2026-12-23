@@ -10,6 +10,8 @@ examples/*/output/
 projects/*/input/images/
 projects/*/input/refs/
 !projects/example-*/input/images/
+# Photo check images show the photos (D-063): local like them; the .yaml values are text.
+projects/*/measurements/*.png
 **/.thumbs/
 **/__pycache__/
 
