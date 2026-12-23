@@ -1,10 +1,11 @@
 // Right pane (spec §13.2): view toggles, the 3D viewer with a permanent bbox overlay, the
 // drawing and renders tabs, and the run log drawer.
-import { Box, Crosshair, Image, Layers, Loader2, Ruler, Scissors, SquareDashed, Tag, Triangle, FileImage, Info } from "lucide-react";
+import { Box, Crosshair, Image, Layers, Loader2, Ruler, Scissors, SquareDashed, Tag, Triangle, FileImage, Info, Monitor, Moon, Sun } from "lucide-react";
 import { useCallback, useState } from "react";
 import { fmtSize } from "@/lib/utils";
 import { dimTarget, isShown, useDims } from "@/dims";
 import { useStore } from "@/store";
+import { useTheme, type ThemeChoice } from "@/theme";
 import { useViewerPrefs } from "@/viewerPrefs";
 import { Button } from "../ui/button";
 import { Tip } from "../ui/tooltip";
@@ -76,6 +77,7 @@ export function ViewerPane() {
             </Tip>
           </>
         )}
+        <ThemeSwitch />
         <span className="flex-1" />
         {build?.running && (
           <span className="flex items-center gap-1 text-[11px] text-info"><Loader2 className="size-3 animate-spin" /> building: {build.stages.at(-1) ?? "start"}</span>
@@ -115,6 +117,20 @@ export function ViewerPane() {
       </div>
       <RunLog />
     </div>
+  );
+}
+
+const NEXT_THEME: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
+
+/** Colour theme: one click cycles system → light → dark. */
+function ThemeSwitch() {
+  const { choice, theme, set } = useTheme();
+  const Icon = choice === "system" ? Monitor : choice === "dark" ? Moon : Sun;
+  const now = choice === "system" ? `follows the system (now ${theme})` : choice;
+  return (
+    <Tip content={`Theme: ${now}. Click for ${NEXT_THEME[choice]}.`}>
+      <Button size="icon" variant="ghost" onClick={() => set(NEXT_THEME[choice])} aria-label={`Theme: ${now}`} data-testid="theme-switch"><Icon /></Button>
+    </Tip>
   );
 }
 

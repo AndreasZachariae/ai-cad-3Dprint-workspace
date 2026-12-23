@@ -213,3 +213,25 @@ test("answer Claude's questions in the question form", async ({ page }) => {
   await expect(page.getByTestId("measurement-card")).toContainText("board = 18.4 mm");
   expect(errors).toEqual([]);
 });
+
+test("the theme switch cycles system, light and dark and is kept", async ({ page }) => {
+  // The system scheme is set before each load: a media change emulated on an open page does
+  // not always reach the page's listener in headless Chromium.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const html = page.locator("html");
+  const sw = page.getByTestId("theme-switch");
+  await expect(sw).toHaveAttribute("aria-label", "Theme: follows the system (now dark)");
+  await expect(html).toHaveClass(/dark/);
+  await sw.click(); // → light, although the system is dark
+  await expect(html).not.toHaveClass(/dark/);
+  await sw.click(); // → dark
+  await expect(html).toHaveClass(/dark/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.reload();
+  await expect(sw).toHaveAttribute("aria-label", "Theme: dark");
+  await expect(html).toHaveClass(/dark/);
+  await sw.click(); // → back to the system, now light
+  await expect(sw).toHaveAttribute("aria-label", "Theme: follows the system (now light)");
+  await expect(html).not.toHaveClass(/dark/);
+});

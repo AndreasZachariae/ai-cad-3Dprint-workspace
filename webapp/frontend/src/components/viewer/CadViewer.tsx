@@ -13,6 +13,7 @@ import "three-cad-viewer/css";
 import { setDims } from "@/dims";
 import { fileUrl } from "@/lib/api";
 import type { SceneDim } from "@/lib/types";
+import { useTheme } from "@/theme";
 import type { ViewMode } from "@/viewerPrefs";
 
 /** Camera state for overlays: column-major view-projection matrix and the canvas rect. */
@@ -101,6 +102,9 @@ export function CadViewer(props: Props) {
   const propsRef = useRef(props);
   propsRef.current = props;
   const [renderTick, setRenderTick] = useState(0);
+  const { theme } = useTheme();
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   const size = () => {
     const el = host.current!;
@@ -120,7 +124,7 @@ export function CadViewer(props: Props) {
       cadWidth: width,
       height,
       treeWidth: 220,
-      theme: "browser" as const,
+      theme: themeRef.current,
       pinning: false,
       glass: true,
       tools: true,
@@ -280,7 +284,7 @@ export function CadViewer(props: Props) {
         // model looked like it floated above it.
         { up: "Z", axes: false, axes0: true, grid: [true, false, false], centerGrid: true, ortho: true, collapse: 1, ...camera },
       );
-      viewer.setTheme("browser");
+      viewer.setTheme(themeRef.current);
       viewer.glassMode(true);
       const s = size(); // the pane may have changed size since the Display was built
       viewer.resizeCadView(s.width, 220, s.height, true);
@@ -304,6 +308,11 @@ export function CadViewer(props: Props) {
     const states = desiredStates(viewer.getStates(), props);
     if (Object.keys(states).length) viewer.setStates(states);
   }, [props.bed, props.overhangs, props.refs, props.hiddenRefs, props.mode, renderTick, props]);
+
+  // Colour theme switched in the toolbar (or by the system while it follows the system).
+  useEffect(() => {
+    viewerRef.current?.setTheme(theme);
+  }, [theme]);
 
   return <div ref={host} className="cad-host relative isolate h-full w-full overflow-hidden" data-testid="cad-viewer" />;
 }

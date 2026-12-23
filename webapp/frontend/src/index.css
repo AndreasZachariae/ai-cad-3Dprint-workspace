@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
-/* shadcn-style tokens; dark follows the system setting (spec M7 task 5). */
+/* shadcn-style tokens. Dark: the `dark` class on <html> (src/theme.ts: system, light or
+   dark, switched in the viewer toolbar). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: oklch(0.99 0 0);
   --foreground: oklch(0.2 0.01 260);
@@ -18,24 +21,22 @@
   --info: oklch(0.6 0.1 240);
   --proposed: oklch(0.6 0.15 300);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.19 0.006 260);
-    --foreground: oklch(0.93 0.005 260);
-    --panel: oklch(0.215 0.007 260);
-    --muted: oklch(0.26 0.008 260);
-    --muted-foreground: oklch(0.68 0.012 260);
-    --border: oklch(0.31 0.008 260);
-    --input: oklch(0.36 0.01 260);
-    --primary: oklch(0.66 0.13 255);
-    --primary-foreground: oklch(0.15 0.01 260);
-    --accent: oklch(0.3 0.03 255);
-    --ok: oklch(0.7 0.15 150);
-    --warn: oklch(0.8 0.14 80);
-    --bad: oklch(0.68 0.18 25);
-    --info: oklch(0.7 0.1 240);
-    --proposed: oklch(0.72 0.13 300);
-  }
+:root.dark {
+  --background: oklch(0.19 0.006 260);
+  --foreground: oklch(0.93 0.005 260);
+  --panel: oklch(0.215 0.007 260);
+  --muted: oklch(0.26 0.008 260);
+  --muted-foreground: oklch(0.68 0.012 260);
+  --border: oklch(0.31 0.008 260);
+  --input: oklch(0.36 0.01 260);
+  --primary: oklch(0.66 0.13 255);
+  --primary-foreground: oklch(0.15 0.01 260);
+  --accent: oklch(0.3 0.03 255);
+  --ok: oklch(0.7 0.15 150);
+  --warn: oklch(0.8 0.14 80);
+  --bad: oklch(0.68 0.18 25);
+  --info: oklch(0.7 0.1 240);
+  --proposed: oklch(0.72 0.13 300);
 }
 
 @theme inline {
