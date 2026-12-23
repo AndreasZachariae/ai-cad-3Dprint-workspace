@@ -15,11 +15,11 @@ ARG USERNAME=vscode
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Headless OCP/VTK rendering (Mesa software GL, EGL, OSMesa, Xvfb), fonts,
-# git tooling, jq, tzdata (TZ is set in devcontainer.json). The
-# iptables/ipset/dnsutils/aggregate packages are only needed by the optional,
-# disabled firewall (.devcontainer/fetch-firewall.sh). The libnss3 ... libglib2.0-0
+# git tooling, jq, tzdata (TZ is set in devcontainer.json). The libnss3 ... libglib2.0-0
 # line is what headless Chromium links against (Playwright browser tests of the web
-# UI, M7); the browser itself is not part of the image.
+# UI, M7); the browser itself is not part of the image. The photo and mesh packages
+# (opencv-python-headless, pillow-heif, pypdfium2, manifold3d, rtree) bring their own
+# libraries in their wheels: no system package (checked with ldd, D-063).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libgl1 libgl1-mesa-dri libegl1 libglu1-mesa libosmesa6 \
@@ -29,7 +29,6 @@ RUN apt-get update \
         libdrm2 libgbm1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libasound2 libglib2.0-0 \
         xvfb xauth \
         git git-lfs jq tzdata \
-        iptables ipset iproute2 dnsutils aggregate \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=uv /uv /uvx /usr/local/bin/
@@ -70,3 +69,8 @@ RUN uv venv --allow-existing /opt/venv \
        fi
 
 USER root
+
+# The configuration this image was built from. `cad doctor` compares it with the workspace,
+# so "does this container need a rebuild?" has an answer (D-063). Last, so that a change
+# here rebuilds only this layer. The build context holds only what .dockerignore lets in.
+COPY .devcontainer/Dockerfile .devcontainer/devcontainer.json /etc/cad-container/

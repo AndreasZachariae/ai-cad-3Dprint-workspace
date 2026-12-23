@@ -1,0 +1,8 @@
+# The image build needs only these files (.devcontainer/Dockerfile, D-063). Everything else
+# (node_modules, projects with their photos, outputs) stays out of the build context: it was
+# about 360 MB sent to Docker on every rebuild.
+*
+!pyproject.toml
+!uv.lock
+!.devcontainer/Dockerfile
+!.devcontainer/devcontainer.json

@@ -39,10 +39,6 @@ webapp/frontend/test-results/
 webapp/frontend/playwright-report/
 *.tsbuildinfo
 
-# --- Devcontainer ---------------------------------------------------------------
-# Fetched at a pinned commit by fetch-firewall.sh; not redistributable (D-005).
-.devcontainer/init-firewall.sh
-
 # --- Claude Code ----------------------------------------------------------------
 .claude/settings.local.json
 

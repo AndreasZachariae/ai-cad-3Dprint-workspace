@@ -43,13 +43,6 @@
     "5173": { "label": "Vite dev server", "onAutoForward": "silent" }
   },
   "postCreateCommand": "bash .devcontainer/post-create.sh",
-  // Optional firewall (disabled, spec §11). The Anthropic reference script is fetched at a
-  // pinned commit by .devcontainer/fetch-firewall.sh (not vendored, see decisions D-005).
-  // To enable: add
-  //   "runArgs": ["--cap-add=NET_ADMIN", "--cap-add=NET_RAW"],
-  //   "postStartCommand": "bash .devcontainer/fetch-firewall.sh && sudo bash .devcontainer/init-firewall.sh",
-  //   "waitFor": "postStartCommand"
-  // and rebuild the container.
   "customizations": {
     "vscode": {
       // Pinned versions that run on the host's VS Code 1.98 (decisions D-035); `cad doctor`
